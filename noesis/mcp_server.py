@@ -406,7 +406,8 @@ def list_documents(ctx: Context, query: str = "", library: str | None = None) ->
 def lookup_term(ctx: Context, term: str, library: str | None = None) -> str:
     """Look up an index term: the documents that carry it, with summaries, and
     related terms to follow. Look up every plausibly relevant term before
-    answering; the documents are the user's own writing, dated, and later ones
+    answering; the documents are the user's own writing, or what they settled
+    on in a chat with Claude (one 'Written in' a chat), dated, and later ones
     may supersede earlier. Call guide first if you have not."""
     roots = _roots(library, ctx, many=True)
     if len(roots) == 1:
@@ -423,8 +424,11 @@ def read_file(ctx: Context, name: str, library: str | None = None,
     title, any directory before it ignored. A stem, slug or title reads its
     document, else its chat, source, argument, analysis or review, in that
     order; the result names the companions, the other files of its stem, each
-    read by its name. A source is third-party material, not the user's
-    writing. An EPUB or PDF, a book or a paper, is read a part at a time:
+    read by its name. A document's chat companion is the conversation it
+    was written in: the document is what the user settled on, often in
+    Claude's words, the chat's prompts the user's own words; read it too for
+    why the user holds a view or what exactly they said. A source is
+    third-party material, not the user's writing. An EPUB or PDF, a book or a paper, is read a part at a time:
     without `part` the result is its outline, its parts numbered with their
     titles and sizes; read the ones the question needs by their numbers. A
     PDF's part comes as its pages, a PDF: read them as printed, figures and

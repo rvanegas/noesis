@@ -147,6 +147,77 @@ def test_index_takes_a_sessions_document_not_its_chat(tmp_path):
     assert sorted(e.rel_path for e in entries) == ["2026/2026-06-30-x.document.md", "2026/2026-07-01-y.chat.md"]
 
 
+def _pair(root):
+    (root / "2026").mkdir(exist_ok=True)
+    chat = root / "2026" / "2026-06-30-x.chat.md"
+    doc = root / "2026" / "2026-06-30-x.document.md"
+    chat.write_text("\n# X\n2026-06-30\n\n## Prompt\n\nMy words.\n\n## Claude\n\nDrafted.\n\n## Related\n\n| *Y*\n")
+    doc.write_text("\n# X\n2026-06-30\n\nProse.\n")
+    return chat, doc
+
+
+def test_index_summarizes_a_document_with_the_chat_it_was_written_in(tmp_path):
+    from noesis.library import WRITTEN, WRITTEN_IN, build_index, unindexed_titles
+    _pair(tmp_path)
+    seen = []
+    entries, _ = build_index(tmp_path, summarize=lambda content, wc, role: (seen.append((content, role)), ("s", ["t"]))[1])
+    [(content, role)] = seen
+    assert role == WRITTEN
+    document, _, chat = content.partition(WRITTEN_IN)
+    assert "Prose." in document and "My words." in chat
+    [entry] = entries
+    assert entry.chat == "2026/2026-06-30-x.chat.md" and entry.related == ("| *Y*",)
+    assert unindexed_titles(tmp_path) == {}
+    assert "Written in 2026-06-30-x.chat.md" in lookup_term(tmp_path, "t")
+
+
+def test_a_change_to_the_chat_alone_indexes_its_document_again(tmp_path):
+    import os
+    import time
+    from noesis.library import build_index
+    chat, doc = _pair(tmp_path)
+    old = time.time() - 10
+    for p in (chat, doc):
+        os.utime(p, (old, old))
+    calls = []
+    summarize = lambda content, wc, role: (calls.append(role), ("s", ["t"]))[1]
+    build_index(tmp_path, summarize=summarize)
+    build_index(tmp_path, summarize=summarize)
+    assert len(calls) == 1
+    chat.write_text(chat.read_text() + "\n## Prompt\n\nMore.\n")
+    build_index(tmp_path, summarize=summarize)
+    assert len(calls) == 2
+
+
+def test_a_document_indexed_without_its_chat_is_indexed_again_once(tmp_path):
+    import os
+    import time
+    from noesis.library import build_index
+    chat, doc = _pair(tmp_path)
+    old = time.time() - 10
+    for p in (chat, doc):
+        os.utime(p, (old, old))
+    chat.rename(chat.with_suffix(".hidden"))
+    calls = []
+    summarize = lambda content, wc, role: (calls.append(role), ("s", ["t"]))[1]
+    build_index(tmp_path, summarize=summarize)
+    chat.with_suffix(".hidden").rename(chat)
+    os.utime(chat, (old, old))
+    build_index(tmp_path, summarize=summarize)
+    build_index(tmp_path, summarize=summarize)
+    assert calls == ["document", "written"]
+
+
+def test_voice_of_a_document_written_in_a_chat():
+    from noesis.cmd_index import _annotate_voice
+    from noesis.library import WRITTEN, WRITTEN_IN
+    text = _annotate_voice("Prose." + WRITTEN_IN + "\n# T\n\n## Prompt\n\nQ\n\n## Claude\n\nA\n",
+                           WRITTEN, ("Prompt",), ("Claude",))
+    assert text.startswith("[VOICE: the text the user settled on, which Claude may have drafted")
+    assert "own writing" not in text
+    assert "## Prompt\n\n[VOICE: user]" in text.split(WRITTEN_IN)[1]
+
+
 def test_index_leaves_sources_out(tmp_path):
     from noesis.library import build_index
     (tmp_path / "2026").mkdir()

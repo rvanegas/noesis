@@ -161,6 +161,21 @@ def test_read_file_by_name_reads_that_file_and_names_its_companions(tmp_path):
     assert "argument text" in body
 
 
+def test_read_file_says_a_documents_chat_is_where_it_was_written(tmp_path):
+    _stem_files(tmp_path, roles=("chat", "document"))
+    head = read_text(tmp_path, "the-eleatic-critique").split("\n\n", 1)[0]
+    assert "chat.md (chat: the conversation this document was written in" in head
+    assert "its prompts are the user's own words" in head
+    head = read_text(tmp_path, "2026-06-29-the-eleatic-critique.chat.md").split("\n\n", 1)[0]
+    assert "It is the conversation 2026-06-29-the-eleatic-critique.document.md was written in" in head
+
+
+def test_read_file_says_nothing_of_writing_without_a_document(tmp_path):
+    _stem_files(tmp_path, roles=("chat", "argument"))
+    head = read_text(tmp_path, "the-eleatic-critique").split("\n\n", 1)[0]
+    assert "written in" not in head
+
+
 def test_read_file_says_a_source_is_someone_elses(tmp_path):
     _stem_files(tmp_path, roles=("source",))
     assert "third-party material" in read_text(tmp_path, "the-eleatic-critique").split("\n", 1)[0]

@@ -111,6 +111,7 @@ class DocEntry:
     refs: tuple[str, ...] | None = None      # None = not yet extracted
     related: tuple[str, ...] | None = None   # None = not yet extracted
     inbound_count: int = 0                   # number of other docs listing this in ## Related
+    chat: str | None = None                  # the chat a document was written in, indexed with it
 
 
 def _extract_title(content: str, fallback: str) -> str:
@@ -432,6 +433,7 @@ def _entry_to_dict(e: DocEntry) -> dict:
         "refs": list(e.refs) if e.refs is not None else None,
         "related": list(e.related) if e.related is not None else None,
         "inbound_count": e.inbound_count,
+        "chat": e.chat,
     }
 
 
@@ -448,6 +450,7 @@ def _entry_from_dict(d: dict) -> DocEntry:
         refs=tuple(refs) if refs is not None else None,
         related=tuple(related) if related is not None else None,
         inbound_count=d.get("inbound_count", 0),
+        chat=d.get("chat"),
     )
 
 
@@ -641,6 +644,43 @@ def _finalize(library_path: Path, entries_by_path: dict[str, DocEntry], result: 
     return warnings
 
 
+# A document with a chat of its stem was written in it, the user's prompts
+# there their own words and the document, often Claude's drafting, what they
+# settled on: the two are indexed as one entry, the document's, summarized
+# from both (role WRITTEN, the chat after WRITTEN_IN).
+WRITTEN = "written"
+WRITTEN_IN = "\n\n[THE CHAT THIS DOCUMENT WAS WRITTEN IN]\n\n"
+_MAX_INDEXED = 500_000
+
+
+def written_in(document: Path) -> Path | None:
+    """The chat a document was written in: the chat of its stem, beside it."""
+    if role_of(document.name) != "document":
+        return None
+    chat = document.with_name(document.name.split(".")[0] + ".chat.md")
+    return chat if chat.exists() else None
+
+
+def _written_from(document: Path) -> Path | None:
+    """The document a chat wrote, if it wrote one: the document of its stem, beside it."""
+    if role_of(document.name) != "chat":
+        return None
+    doc = document.with_name(document.name.split(".")[0] + ".document.md")
+    return doc if doc.exists() else None
+
+
+def _union(*parts: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(x for part in parts for x in part))
+
+
+def _citations(content: str, chat_text: str | None) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """A document's refs and related, its chat's with them."""
+    if chat_text is None:
+        return _extract_refs(content), _extract_related(content)
+    return (_union(_extract_refs(content), _extract_refs(chat_text)),
+            _union(_extract_related(content), _extract_related(chat_text)))
+
+
 def build_index(
     library_path: Path,
     summarize: Callable[[str, int, str], tuple[str, list[str]]] | None = None,
@@ -650,7 +690,9 @@ def build_index(
 ) -> tuple[list[DocEntry], list[str]]:
     """Build or update MANIFEST.md and INDEX.md for library_path.
 
-    summarize(content, word_count, role) -> (summary, terms)
+    summarize(content, word_count, role) -> (summary, terms); a document
+    written in a chat is summarized with it, role WRITTEN, the chat after
+    WRITTEN_IN in its content, and re-indexed when either changes.
     on_progress(rel_path, status) where status is 'cached' or 'indexed'
     """
     entries_by_path = _load_state(library_path)
@@ -663,16 +705,17 @@ def build_index(
                 continue
             refs: tuple[str, ...] = ()
             related: tuple[str, ...] = ()
-            if md_path.stat().st_size <= 500_000:
+            if md_path.stat().st_size <= _MAX_INDEXED:
                 content = md_path.read_text(encoding="utf-8", errors="replace")
-                refs = _extract_refs(content)
-                related = _extract_related(content)
+                chat = written_in(md_path) if existing.chat else None
+                refs, related = _citations(content, chat.read_text(encoding="utf-8", errors="replace") if chat else None)
             updated = DocEntry(
                 rel_path=existing.rel_path, title=existing.title,
                 word_count=existing.word_count, summary=existing.summary,
                 terms=existing.terms, indexed_at=existing.indexed_at,
                 refs=refs,
                 related=related,
+                chat=existing.chat,
             )
             result.append(updated)
             entries_by_path[rel_path] = updated
@@ -695,14 +738,16 @@ def build_index(
             continue
         if role_of(md_path.name) not in INDEXED_ROLES:
             continue
-        # A writing session's chat drives the edits to its document, which is
-        # what gets indexed.
-        if role_of(md_path.name) == "chat" and md_path.with_name(md_path.name.split(".")[0] + ".document.md").exists():
+        # A chat that wrote a document is indexed with it (WRITTEN).
+        if _written_from(md_path):
             continue
         rel_path = md_path.relative_to(library_path).as_posix()
+        chat = written_in(md_path)
+        chat_rel = chat.relative_to(library_path).as_posix() if chat else None
+        changed = max(md_path.stat().st_mtime, chat.stat().st_mtime if chat else 0)
 
         existing = entries_by_path.get(rel_path)
-        if existing is not None and md_path.stat().st_mtime <= existing.indexed_at:
+        if existing is not None and changed <= existing.indexed_at and existing.chat == chat_rel:
             if existing.refs is not None and existing.related is not None:
                 result.append(existing)
                 if on_progress:
@@ -716,6 +761,7 @@ def build_index(
                 terms=existing.terms, indexed_at=existing.indexed_at,
                 refs=existing.refs if existing.refs is not None else _extract_refs(content),
                 related=existing.related if existing.related is not None else _extract_related(content),
+                chat=existing.chat,
             )
             result.append(updated)
             entries_by_path[rel_path] = updated
@@ -724,7 +770,7 @@ def build_index(
                 on_progress(rel_path, "cached")
             continue
 
-        if md_path.stat().st_size > 500_000:
+        if md_path.stat().st_size > _MAX_INDEXED:
             if on_progress:
                 on_progress(rel_path, "skipped")
             continue
@@ -732,8 +778,13 @@ def build_index(
         content = md_path.read_text(encoding="utf-8", errors="replace")
         title = _extract_title(content, md_path.stem)
         wc = _word_count(content)
+        chat_text = chat.read_text(encoding="utf-8", errors="replace") if chat else None
 
-        if summarize:
+        if summarize and chat_text is not None:
+            room = max(_MAX_INDEXED - len(content), 0)
+            told = chat_text if len(chat_text) <= room else chat_text[:room] + "\n\n[the chat goes on, cut here for length]"
+            summary, raw_terms = summarize(content + WRITTEN_IN + told, wc, WRITTEN)
+        elif summarize:
             summary, raw_terms = summarize(content, wc, role_of(md_path.name))
         else:
             summary = _fallback_summary(content)
@@ -747,11 +798,11 @@ def build_index(
             if clean:
                 terms.append(clean)
 
+        refs, related = _citations(content, chat_text)
         entry = DocEntry(
             rel_path=rel_path, title=title, word_count=wc,
             summary=summary, terms=tuple(terms), indexed_at=now_ts,
-            refs=_extract_refs(content),
-            related=_extract_related(content),
+            refs=refs, related=related, chat=chat_rel,
         )
         result.append(entry)
         if entry.summary and entry.terms:
@@ -837,7 +888,8 @@ def library_titles(library_path: Path) -> dict[str, str]:
 def unindexed_titles(library_path: Path) -> dict[str, str]:
     """{rel_path: title} of the chats and documents the index does not yet
     hold: those changed since it last ran, which the server indexes next."""
-    indexed = _load_state(library_path)
+    state = _load_state(library_path)
+    indexed = set(state) | {e.chat for e in state.values() if e.chat}
     return {
         rel: _extract_title(path.read_text(encoding="utf-8", errors="replace"), path.stem)
         for path in _chats_and_documents(library_path)
@@ -902,6 +954,8 @@ def lookup_term(library_path: Path, term: str, exclude: str | None = None) -> st
                 lines.append(f"    {entry.rel_path} — {entry.title} — {entry.word_count}w")
                 if entry.summary:
                     lines.append(f"      {entry.summary}")
+                if entry.chat:
+                    lines.append(f"      Written in {Path(entry.chat).name}, whose prompts are the user's own words.")
             else:
                 lines.append(f"    {d['rel_path']} — {d['title']}")
     relations = load_relations(library_path)
@@ -1120,6 +1174,14 @@ def _read_in_parts(found: Path, head: list[str], part: int | None, tool: str) ->
     return Reading(found.name, "\n".join([*head, where]) + "\n\n" + text)
 
 
+def _companion_role(found: Path, companion: Path) -> str:
+    role = role_of(companion.name) or "file"
+    if role == "chat" and written_in(found) == companion:
+        return ("chat: the conversation this document was written in, not indexed apart from it; "
+                "its prompts are the user's own words, where the document may be Claude's drafting")
+    return role
+
+
 def _read(library_path: Path, query: str, exclude: str | None, voiced: Callable[[str, str], str],
           part: int | None, tool: str) -> Reading:
     found, companions = find_file(library_path, query, exclude)
@@ -1127,9 +1189,12 @@ def _read(library_path: Path, query: str, exclude: str | None, voiced: Callable[
     head = [f"{found.name}" + (f", the {role}" if role else "")
             + (": third-party material, not the user's writing; cite it under '## References'"
                if role == "source" else "") + "."]
+    if role == "chat" and _written_from(found):
+        head.append(f"It is the conversation {_written_from(found).name} was written in: its prompts are "
+                    "the user's own words, the document what they settled on.")
     if companions:
         head.append("Its companions, each read by its name: "
-                    + ", ".join(f"{p.name} ({role_of(p.name) or 'file'})" for p in companions) + ".")
+                    + ", ".join(f"{p.name} ({_companion_role(found, p)})" for p in companions) + ".")
     if found.suffix.lower() in READ_IN_PARTS:
         return _read_in_parts(found, head, part, tool)
     if part is not None:
@@ -1181,6 +1246,10 @@ LIBRARY_TOOLS_PROMPT = (
     "2. Call read_file when you need a Personal Library document in full, or of any other file of the library: a document's source, argument or analysis. It takes a file's name, stem, slug or title, and says what else shares its stem.\n"
     "Follow the Related terms from each lookup to discover adjacent material, and look up all "
     "plausibly relevant terms before composing your reply. "
+    "A document with a chat of its stem was written in that chat: the document is what the user "
+    "settled on, often in Claude's words, and the chat's prompts are the user's own words, what they "
+    "asked for, objected to and meant. Read the chat too when the question is why the user holds a "
+    "view, how it developed, or what exactly they said.\n"
     "Documents have dates and views may evolve or be superseded; prefer more recent documents "
     "when there is tension between them, and flag apparent contradictions to the user.\n"
     "Only include a Personal Library document in your reply if you have called read_file on it. "
@@ -1213,7 +1282,7 @@ LIBRARY_TOOLS = [
     },
     {
         "name": "read_file",
-        "description": "Read a file of the library in full, with the names of its companions (the files sharing its stem). A stem, slug or title reads its document, else its chat, source, argument, analysis or review, in that order. An EPUB or PDF is read a part at a time: without a part, its outline of numbered parts; a PDF's part comes as its pages.",
+        "description": "Read a file of the library in full, with the names of its companions (the files sharing its stem). A stem, slug or title reads its document, else its chat, source, argument, analysis or review, in that order; a document's chat companion is the conversation it was written in, its prompts the user's own words. An EPUB or PDF is read a part at a time: without a part, its outline of numbered parts; a PDF's part comes as its pages.",
         "input_schema": {
             "type": "object",
             "properties": {

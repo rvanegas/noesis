@@ -111,7 +111,7 @@ Every dated file names its role in a secondary suffix: `YYYY-MM-DD-slug.{role}.{
 
 Another format keeps its role: `noesis pdf` turns `x.chat.md` into `x.chat.pdf`. Undated files are the library's own: `KEYS.md`, `SYSTEM_PROMPT.md`, the generated `INDEX.md`/`MANIFEST.md`/…, `ASSESSMENTS/`, `REVISIONS/`.
 
-The library indexer indexes `.chat.md` and `.document.md` (`library.INDEXED_ROLES`), labelling voice by role: a document is the user's own writing, a chat section by section from its speaker headings. Sources are not indexed: the index is of the library author's thought, and a source is someone else's, there only for the documents that cite it (`read_file` reaches it by name).
+The library indexer indexes `.chat.md` and `.document.md` (`library.INDEXED_ROLES`), labelling voice by role: a document the user's own writing, or with the chat that wrote it one entry (`library.WRITTEN`), a chat section by section from its headings. Sources are not indexed: the index is of the library author's thought, and a source is someone else's, there only for the documents that cite it (`read_file` reaches it by name).
 
 ### Argument files
 
@@ -140,6 +140,7 @@ When a document is indexed for the library, each section is annotated with a `[V
 - `[VOICE: llm — collaborative elaboration, implicitly endorsed unless contradicted]` — AI-generated reply sections
 - `[VOICE: third-party]` — external sources or quoted voices
 - `[VOICE: this entire document is the user's own writing]` — plain documents with no transcript structure
+- `[VOICE: the text the user settled on, …]` — a document with its chat
 
 These labels are stripped before sending to the model during `reply` but are present in library context so the model can reason about authorship.
 
