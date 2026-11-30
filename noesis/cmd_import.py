@@ -32,9 +32,11 @@ library by the CLI's sync alone.
 Files go where their names put them, this year's directory of the library
 (or the current directory outside one). Each is checked before it takes its
 name, and repaired as `noesis fix` would; a chat that still fails becomes a
-document of the same text, and only what fails even as a document is
-refused. An existing one is skipped unless --replace. A title another file
-of the library already has fails: `## Related` names a file by its title.
+document of the same text, unless its stem has a document already, and
+only what fails even as a document is refused. An existing one is skipped
+unless --replace; a chat joins the document of its stem, and a document its
+chat, as companions. A title another stem of the library already has
+fails: `## Related` names a file by its title.
 So does a slug another date has: a slug is one stem's.
 """
 
@@ -552,7 +554,11 @@ def run_import(paths: list[Path], only: str | None = None, replace: bool = False
                     failed += 1
                     continue
             else:
+                chat = item
                 item, text, problems, demoted = settle(item, stem)
+                if demoted and (here / f"{stem}.document.md").exists() and not replace:
+                    # Not as a document over the document of its stem: the chat's own failure.
+                    item, problems = chat, [demoted]
             target = here / f"{stem}.{item.role}{item.ext}"
             if problems:
                 print(f"failed   {target.name}: {problems[0]}")
@@ -565,12 +571,13 @@ def run_import(paths: list[Path], only: str | None = None, replace: bool = False
                     print(f"skipped  {target.name} (exists{f' as {other.name}' if other else ''})")
                     skipped += 1
                     continue
-            elif stem in taken and not (replace and target.exists()):
-                print(f"skipped  {target.name} (exists{'' if target.exists() else ' under another role'})")
+            elif target.exists() and not replace:
+                # A chat and a document of one stem are companions: only its own role's file is in the way.
+                print(f"skipped  {target.name} (exists)")
                 skipped += 1
                 continue
             holder = None if item.role == "source" else titled.get(slugify(item.title))
-            if holder and not (in_library and holder == target.relative_to(library).as_posix()):
+            if holder and not (in_library and Path(holder).name.split(".")[0] == stem):
                 print(f"failed   {target.name}: the title \"{item.title}\" is {Path(holder).name}'s")
                 failed += 1
                 continue

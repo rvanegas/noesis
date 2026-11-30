@@ -432,3 +432,27 @@ def test_a_source_with_a_slug_another_date_has_fails(library, capsys):
     src.write_bytes(b"%PDF-1.4")
     assert main(["import", str(src)]) == 1
     assert "the slug on-names is 2026-01-01-on-names's" in capsys.readouterr().out
+
+
+def test_a_chat_joins_the_document_of_its_stem(library, capsys):
+    (library / "2026").mkdir()
+    (library / "2026" / "2026-05-01-on-names.document.md").write_text("\n# On Names\n2026-05-01\n\nMine.\n")
+    src = library.parent / "2026-05-01-on-names.chat.md"
+    src.write_text("# On Names\n2026-05-01\n\n## Prompt\n\nWhat is a name?\n\n## Claude\n\nA rigid designator.\n")
+    assert main(["import", str(src)]) == 0
+    assert (library / "2026" / "2026-05-01-on-names.chat.md").exists()
+    assert "Mine." in (library / "2026" / "2026-05-01-on-names.document.md").read_text()
+    assert main(["import", str(src)]) == 0
+    assert "skipped  2026-05-01-on-names.chat.md (exists)" in capsys.readouterr().out
+
+
+def test_a_failing_chat_is_not_made_its_stems_document(library, capsys):
+    (library / "2026").mkdir()
+    doc = library / "2026" / "2026-03-04-cited.document.md"
+    doc.write_text("\n# Cited\n2026-03-04\n\nMine.\n")
+    src = library.parent / "cited.chat.md"
+    src.write_text("# Cited\n2026-03-04\n\n## Prompt\n\nWho?\n\n## References\n\nnot a reference\n")
+    assert main(["import", str(src)]) == 1
+    assert "failed   2026-03-04-cited.chat.md: line" in capsys.readouterr().out
+    assert doc.read_text() == "\n# Cited\n2026-03-04\n\nMine.\n"
+    assert not list(library.rglob("*.chat.md"))
