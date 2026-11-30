@@ -742,6 +742,8 @@ function pickImport(file) {
   importing = file;
   $("import-name").textContent = file.name;
   $("import-only").value = "";
+  // An export holds many conversations; one file is one.
+  $("import-only-field").hidden = !/\.(zip|json)$/i.test(file.name);
   $("import-replace").checked = false;
   $("import").hidden = false;
 }
@@ -787,7 +789,7 @@ async function importDocument() {
 async function importFile(event) {
   event.preventDefault();
   const query = new URLSearchParams({ filename: importing.name });
-  if ($("import-only").value.trim()) query.set("only", $("import-only").value.trim());
+  if (!$("import-only-field").hidden && $("import-only").value.trim()) query.set("only", $("import-only").value.trim());
   if ($("import-replace").checked) query.set("replace", "true");
   closePanel("import");
   await stream(`import ${importing.name}`, libraryPath(`/import?${query}`), { body: importing });

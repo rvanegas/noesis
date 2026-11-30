@@ -74,8 +74,10 @@
       <h2>Import <span id="import-name"></span></h2>
       <p class="hint">A chat or a document in Markdown or text, or a claude.ai export (its zip or
         <code>conversations.json</code>). It is checked and repaired as Fix would; a chat that cannot be
-        repaired comes in as a document. Each lands in its year’s directory.</p>
-      <label>Only this conversation (name or uuid; empty for all)<input id="import-only" spellcheck="false" autocapitalize="off"></label>
+        repaired comes in as a document, unless its name has a document already, when it is refused and
+        the import says why. A chat joins the document of its name, and a document its chat. Each lands in
+        its year’s directory.</p>
+      <label id="import-only-field">Only this conversation (name or uuid; empty for all)<input id="import-only" spellcheck="false" autocapitalize="off"></label>
       <label class="check"><input id="import-replace" type="checkbox"> Replace a conversation already imported</label>
       <div class="actions"><button>Import</button><button type="button" class="quiet" data-close>Cancel</button></div>
     </form>
