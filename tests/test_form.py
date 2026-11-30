@@ -250,3 +250,13 @@ def test_check_file_object_replacement_char(tmp_path):
     p = _write(tmp_path, "2024-01-01-my-doc.md", content)
     errors = check_file(p)
     assert any("OBJECT REPLACEMENT" in e or "U+FFFC" in e for e in errors)
+
+
+@pytest.mark.parametrize("line", [
+    "Bolzano, Bernard (1837, 2014) *Theory of Science*",
+    "Kant, Immanuel (1781/1787) *Critique of Pure Reason*",
+    "Plato (c. 375 BCE) *Republic*",
+])
+def test_a_reference_year_may_be_two_with_a_comma(line):
+    from noesis.form import _validate_reference
+    assert _validate_reference(line) is None

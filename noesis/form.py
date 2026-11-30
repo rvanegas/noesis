@@ -141,11 +141,12 @@ def _validate_reference(line: str) -> str | None:
     """
     # ── year ──────────────────────────────────────────────────────────
     # Accepts: (1989)  (c. 350 BCE)  (c. 350)  (350 BCE)  (c. 53-55)  (1781/1787)
-    _yr = r"\d+(?:[/-]\d+)?"
+    # (1837, 2014), first published and the edition read
+    _yr = r"\d+(?:[/-]\d+|,\s*\d+)?"
     year_m = re.search(rf"\(c\.?\s*{_yr}(?:\s*BCE)?\)", line) or \
              re.search(rf"\({_yr}(?:\s*BCE)?\)", line)
     if not year_m:
-        return "missing year in parentheses — expected e.g. (1989), (c. 350 BCE), (c. 53-55), or (1781/1787)"
+        return "missing year in parentheses — expected e.g. (1989), (c. 350 BCE), (c. 53-55), (1781/1787), or (1837, 2014)"
 
     # ── italic title ──────────────────────────────────────────────────
     after_year = line[year_m.end():].strip()

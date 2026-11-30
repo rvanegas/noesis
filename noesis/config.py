@@ -49,7 +49,7 @@ Place a brief list of references at the end of the response, formatted as follow
 | Last, First (year) *Title* optional text
 | Last1, First1, First2 Last2, First3 Last3 (year) *Title* optional text
 
-Year may be a single year (1989), a range (53-55), a slash pair (1781/1787), or approximate (c. 385-370 BCE)."""
+Year may be a single year (1989), a range (53-55), a slash pair (1781/1787), first published and the edition read (1837, 2014), or approximate (c. 385-370 BCE)."""
 
 
 @dataclass(frozen=True)
