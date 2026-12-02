@@ -209,9 +209,18 @@ def test_a_connector_without_a_selection_asks_which_library(two_libraries):
     guide = text(call(url, "ann", "guide", {}))
     assert "several libraries: ann/notes, ann/philosophy" in guide and "ask which" in guide
     searched = call(url, "ann", "lookup_term", {"term": "prose"})
-    assert searched.is_error and "ask them which" in text(searched)
+    assert searched.is_error and "stop and ask them which" in text(searched)
     named = text(call(url, "ann", "lookup_term", {"term": "prose", "library": "ann/notes"}))
     assert "Fragment" in named and "Essay" not in named
+
+
+def test_every_tool_that_takes_a_library_says_to_ask_for_one():
+    from noesis import mcp_server
+    tools = asyncio.run(mcp_server.build("https://noesis.test").list_tools())
+    taking = {t.name: t.input_schema["properties"]["library"] for t in tools
+              if "library" in t.input_schema["properties"]}
+    assert set(taking) == {"list_documents", "lookup_term", "read_file", "read_text"}
+    assert all("ask them which" in p["description"] for p in taking.values())
 
 
 def test_an_address_naming_libraries_opens_those_and_searches_them_all(two_libraries):

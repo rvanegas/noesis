@@ -43,6 +43,9 @@ import os
 import re
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
+from typing import Annotated
+
+from pydantic import Field
 
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.settings import AuthSettings
@@ -73,6 +76,10 @@ INSTRUCTIONS = "\n\n".join([
     "read as printed, figures and tables with them.\n"
     "- read_text: the same as read_file, but all as text, a PDF's part as its text layer "
     "rather than its pages. It is for reading a file aloud, not for you: read with read_file.",
+    "A user may keep several libraries. Call guide first: it names them. Then pass library "
+    "to every other tool, the id of one the user named in this conversation; if they named "
+    "none, ask them which before calling any, and do not call one without it in the meantime: "
+    "each refuses.",
     "Read a document in full if you read it at all: all of what read_file returns, never "
     "a part of it, and never a summary or search result in its place. A book or paper, an "
     "EPUB or PDF, is the exception: read its outline, then the parts that bear on the "
@@ -254,12 +261,14 @@ def _roots(library: str | None, ctx: Context | None, many: bool) -> list[tuple[s
         raise ToolError("no library is open to this conversation" if _restricted(ctx)
                         else "this user has no library yet")
     elif len(ids) > 1 and not many:
-        raise ToolError(f"name the library: one of {_named(ids, who)} — the one a search gave")
+        raise ToolError(f"name the library: one of {_named(ids, who)} — the one a search gave; "
+                        "pass it as library")
     elif len(ids) > 1 and not _restricted(ctx):
         # claude.ai: the person chooses, in the conversation.
-        raise ToolError(f"this user keeps several libraries: {_named(ids, who)}. Use the ones they "
-                        "named in this conversation, passing each as library; if they named "
-                        "none, ask them which before searching")
+        raise ToolError(f"this user keeps several libraries: {_named(ids, who)}. Every noesis "
+                        "tool refuses without library. Pass the ones they named in this "
+                        "conversation, each as library; if they named none, stop and ask them "
+                        "which before calling any noesis tool again")
     roots = []
     for lib_id in ids:
         user, _, name = lib_id.partition("/")
@@ -323,6 +332,15 @@ def _voiced(root: Path, name: str, text: str, reader: str) -> str:
 # Tools
 # ---------------------------------------------------------------------------
 
+# Said on every tool that takes it, since claude.ai reads the tools'
+# descriptions and not the server's instructions: a model that searches
+# without it is refused, and has been seen to retry without it (2026-12-01).
+Library = Annotated[str | None, Field(description=(
+    "The library's id, as guide names it (e.g. ann/philosophy). Required when guide says "
+    "the user keeps several libraries: pass one the user named in this conversation, and "
+    "if they named none, ask them which before calling. Without it the call is "
+    "refused, and so is every retry without it."))]
+
 @_tool
 def guide(ctx: Context) -> str:
     """The user's noesis library: read this once per conversation, before the other
@@ -367,13 +385,15 @@ def guide(ctx: Context) -> str:
 
 
 @_tool
-def list_documents(ctx: Context, query: str = "", library: str | None = None) -> str:
+def list_documents(ctx: Context, query: str = "", library: Library = None) -> str:
     """List the library's chats and documents, and its books and papers (an EPUB or PDF
     source): name and title, newest first. With a query, only those whose title,
     summary or index terms match it, best first; a book or paper by its name alone.
     One marked "not yet indexed" was added or changed moments ago: lookup_term does not find it yet, but read_file reads it.
     One marked "read in parts" is a book or paper: read_file gives its outline, then a part by its number.
-    Files are named <date>-<slug>.<role>.<ext> (role: chat, document, source, argument, analysis or review; e.g. 2026-06-29-the-eleatic-critique.chat.md), kept in a folder per year, and a name is unique across the library. Call guide first if you have not."""
+    Files are named <date>-<slug>.<role>.<ext> (role: chat, document, source, argument, analysis or review; e.g. 2026-06-29-the-eleatic-critique.chat.md), kept in a folder per year, and a name is unique across the library.
+    Call guide first if you have not, and pass library: a user with several
+    libraries must name the one to search, and if they have not, ask them."""
     roots = _roots(library, ctx, many=True)
     lines = []
     empty = True
@@ -403,12 +423,14 @@ def list_documents(ctx: Context, query: str = "", library: str | None = None) ->
 
 
 @_tool
-def lookup_term(ctx: Context, term: str, library: str | None = None) -> str:
+def lookup_term(ctx: Context, term: str, library: Library = None) -> str:
     """Look up an index term: the documents that carry it, with summaries, and
     related terms to follow. Look up every plausibly relevant term before
     answering; the documents are the user's own writing, or what they settled
     on in a chat with Claude (one 'Written in' a chat), dated, and later ones
-    may supersede earlier. Call guide first if you have not."""
+    may supersede earlier.
+    Call guide first if you have not, and pass library: a user with several
+    libraries must name the one to search, and if they have not, ask them."""
     roots = _roots(library, ctx, many=True)
     if len(roots) == 1:
         return lib.lookup_term(roots[0][1], term)
@@ -416,9 +438,10 @@ def lookup_term(ctx: Context, term: str, library: str | None = None) -> str:
 
 
 @_tool
-def read_file(ctx: Context, name: str, library: str | None = None,
+def read_file(ctx: Context, name: str, library: Library = None,
               part: int | None = None) -> str | list[ContentBlock]:
-    """Read any file of the library in full: by its name (e.g.
+    """Read any file of the library in full, passing library, the one a search
+    gave or the user named: by its name (e.g.
     2026-06-29-the-eleatic-critique.chat.md), its stem
     (2026-06-29-the-eleatic-critique), its slug (the-eleatic-critique) or its
     title, any directory before it ignored. A stem, slug or title reads its
@@ -451,7 +474,7 @@ def read_file(ctx: Context, name: str, library: str | None = None,
 
 
 @_tool
-def read_text(ctx: Context, name: str, library: str | None = None, part: int | None = None) -> str:
+def read_text(ctx: Context, name: str, library: Library = None, part: int | None = None) -> str:
     """For reading a file aloud, not for a model: read_file is how to read.
     The file as read_file finds and outlines it, but all text: a PDF's part
     as its text layer rather than its pages."""
