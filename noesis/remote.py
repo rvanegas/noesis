@@ -90,6 +90,17 @@ class Client:
             detail = exc.read().decode("utf-8", "replace")
             raise RemoteError(f"{method} {path}: {exc.code} {detail}") from None
         except urllib.error.URLError as exc:
+            if data is not None and isinstance(exc.reason, ConnectionError):
+                # A proxy refusing a body over its limit (commons's Caddy takes
+                # 100 MB) hangs up mid-upload, and urllib, still sending, sees
+                # a broken pipe rather than the 413.
+                name = urllib.parse.unquote(path.removeprefix("/files/"))
+                raise RemoteError(
+                    f"{name} ({len(data) / 1e6:.0f} MB): the server closed the "
+                    f"connection while it was being sent, most likely because "
+                    f"it is larger than the server accepts. Move it out of the "
+                    f"library, or make it smaller, and sync again."
+                ) from None
             raise RemoteError(f"{self.base}: {exc.reason}") from None
         return response if stream else response.read()
 

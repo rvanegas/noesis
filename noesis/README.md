@@ -458,7 +458,7 @@ With noesis's server configured, the model-backed commands (`reply`, `index`, `a
 
 ```toml
 # ~/.config/noesis/config.toml
-server_url = "https://noesis.rvanegas.co"
+server_url = "https://noesis.twohands.co"
 server_token = "..."          # minted on the server by scripts/add_token.py
 
 [libraries."rodvandur/philosophy"]
@@ -469,7 +469,7 @@ Each mirrored library has a table of its own, one token reaching all of yours:
 
 ```toml
 library_path = "~/Documents/Writing/Chats"      # the default library
-server_url = "https://noesis.rvanegas.co"
+server_url = "https://noesis.twohands.co"
 server_token = "..."
 
 [libraries."rodvandur/philosophy"]

@@ -5,6 +5,7 @@ import io
 import socket
 import threading
 import time
+import urllib.error
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -13,7 +14,7 @@ import uvicorn
 
 from noesis import server
 from noesis.config import AppConfig
-from noesis.remote import CONFLICT_SUFFIX, Client, remote_argv, run_remote, sync
+from noesis.remote import CONFLICT_SUFFIX, Client, RemoteError, remote_argv, run_remote, sync
 
 REPO = Path(__file__).resolve().parent.parent
 CHAT = "\n# Old Roman\n2025-04-25\n\n## Prompt\n\nHello.\n\n## Claude\n\nHi.\n\n## References\n\n| Ando, Clifford (2000) *Imperial Ideology*\n"
@@ -239,3 +240,15 @@ def test_the_mirror_is_the_one_named_else_the_one_inside_else_library_path(tmp_p
     assert mirror_for(config, atheism / "2026")[0] == "ann/philosophy"
     monkeypatch.setenv("NOESIS_LIBRARY", str(tmp_path))
     assert mirror_for(config, atheism) is None
+
+
+def test_a_file_the_server_hangs_up_on_is_named_with_its_size(setup, monkeypatch):
+    client, *_ = setup
+
+    def hang_up(*args, **kwargs):
+        raise urllib.error.URLError(BrokenPipeError(32, "Broken pipe"))
+
+    monkeypatch.setattr("urllib.request.urlopen", hang_up)
+    with pytest.raises(RemoteError) as caught:
+        client.put("2026/a reading.wav", b"x" * 3_000_000, None)
+    assert str(caught.value).startswith("2026/a reading.wav (3 MB): the server closed")
