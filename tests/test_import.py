@@ -77,6 +77,14 @@ def test_saveai_export_becomes_a_chat(library):
     assert check_file(chat) == []
 
 
+def test_a_saveai_export_named_as_a_chat_is_titled_without_its_role(library):
+    src = library.parent / "2026-08-03-verbal-disputes.chat.md"
+    shutil.copy(FIXTURES / "saveai_export.md", src)
+    assert main(["import", str(src)]) == 0
+    assert (library / "2026" / "2026-08-03-verbal-disputes.chat.md").exists()
+    assert not list(library.rglob("*disputeschat*"))
+
+
 def test_anything_else_is_a_document(library):
     src = library.parent / "notes-on-quine.md"
     src.write_text("# Notes on Quine\n\nTwo dogmas, one paragraph.\n")

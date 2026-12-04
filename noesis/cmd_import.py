@@ -160,10 +160,10 @@ def from_saveai(text: str, name: PurePath, date: str) -> Imported | None:
     messages = _parse_exported_chat(text)
     if not messages:
         return None
-    stem = name.stem
-    dated = stem[:10] if len(stem) > 11 and stem[4] == "-" and stem[7] == "-" and stem[10] == "-" else None
-    title_stem = stem[11:] if dated else stem
-    date = dated or next((ts for _, ts, _ in messages if ts), None) or date
+    # Named without its role: `x.chat.md` is titled from `x`, not `x.chat`.
+    dated = _DATED_STEM_RE.match(_stem(name))
+    title_stem = dated[2] if dated else _stem(name)
+    date = (dated and dated[1]) or next((ts for _, ts, _ in messages if ts), None) or date
     title = title_stem.replace("-", " ").replace("_", " ").strip().title() or "Untitled"
     turns = [(header.removeprefix("## "), content) for header, _, content in messages]
     return Imported(title, date, "chat", _turns_text(turns))
