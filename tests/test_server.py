@@ -523,3 +523,15 @@ def test_the_background_index_folds_changes_made_while_it_waits(data, monkeypatc
     finally:
         service.locks.clear()
         server._stale.clear()
+
+
+def test_the_shared_icon_is_served_at_the_root_when_the_image_has_it(client, monkeypatch, tmp_path):
+    (tmp_path / "favicon.ico").write_bytes(b"ico")
+    (tmp_path / "icon-192.png").write_bytes(b"png")
+    monkeypatch.setattr(server, "_ICONS", tmp_path)
+    response = client.get("/favicon.ico")
+    assert response.status_code == 200 and response.content == b"ico"
+    assert response.headers["content-type"] == "image/x-icon"
+    assert client.get("/icon-192.png").headers["content-type"] == "image/png"
+    # Not fetched (a checkout run outside the image): missing, not an error.
+    assert client.get("/apple-touch-icon.png").status_code == 404

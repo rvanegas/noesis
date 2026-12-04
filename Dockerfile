@@ -15,6 +15,9 @@ COPY tests/ tests/
 # The tests of the scripts load them from here.
 COPY scripts/ scripts/
 COPY etc/config.toml /etc/noesis/config.toml
+# The icon every project shares, fetched as the image is built from where it
+# is kept (twohands' PROJECTS.md § Shared rules) and served from here.
+ADD https://twohands.co/favicon.ico https://twohands.co/icon-192.png https://twohands.co/apple-touch-icon.png /app/icons/
 
 EXPOSE 8001
 CMD ["noesis", "serve", "--host", "0.0.0.0", "--port", "8001"]

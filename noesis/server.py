@@ -1006,5 +1006,25 @@ def web_file(request: Request, name: str = "index.html") -> Response:
     return Response(body, media_type=_WEB_TYPES[path.suffix], headers=headers)
 
 
+# The icon every project shares, kept at twohands.co and fetched into the
+# image when it is built (the Dockerfile); served at the root, where a
+# browser looks for /favicon.ico on any page, the API's JSON included.
+_ICONS = Path(os.environ.get("NOESIS_ICONS", "/app/icons"))
+_ICON_TYPES = {"favicon.ico": "image/x-icon", "icon-192.png": "image/png",
+               "apple-touch-icon.png": "image/png"}
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+@app.get("/icon-192.png", include_in_schema=False)
+@app.get("/apple-touch-icon.png", include_in_schema=False)
+def icon(request: Request) -> Response:
+    name = request.url.path.lstrip("/")
+    path = _ICONS / name
+    if not path.is_file():
+        raise HTTPException(404, "Not Found")
+    return Response(path.read_bytes(), media_type=_ICON_TYPES[name],
+                    headers={"Cache-Control": "public, max-age=86400"})
+
+
 # Last, so the API's own routes answer first.
 app.mount("/", mcp_app)
