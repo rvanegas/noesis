@@ -161,13 +161,31 @@ def test_read_file_by_name_reads_that_file_and_names_its_companions(tmp_path):
     assert "argument text" in body
 
 
-def test_read_file_says_a_documents_chat_is_where_it_was_written(tmp_path):
+@pytest.mark.parametrize("query", ["the-eleatic-critique", "2026-06-29-the-eleatic-critique.chat.md",
+                                   "2026-06-29-the-eleatic-critique.document.md"])
+def test_read_file_reads_a_document_with_the_chat_it_was_written_in(tmp_path, query):
+    _stem_files(tmp_path, roles=("chat", "document", "argument"))
+    text = read_text(tmp_path, query)
+    head, body = text.split("\n\n", 1)
+    assert head.startswith("2026-06-29-the-eleatic-critique.document.md, the document, and after it "
+                           "2026-06-29-the-eleatic-critique.chat.md, the chat it was written in.")
+    assert "where the two differ, the chat governs" in head
+    assert "Their companions, each read by its name: 2026-06-29-the-eleatic-critique.argument.md (argument)." in head
+    assert body.index("document text") < body.index("THE CHAT THE DOCUMENT WAS WRITTEN IN") < body.index("chat text")
+
+
+def test_read_file_voices_the_chat_read_with_its_document(tmp_path):
     _stem_files(tmp_path, roles=("chat", "document"))
-    head = read_text(tmp_path, "the-eleatic-critique").split("\n\n", 1)[0]
-    assert "chat.md (chat: the conversation this document was written in" in head
-    assert "its prompts are the user's own words" in head
-    head = read_text(tmp_path, "2026-06-29-the-eleatic-critique.chat.md").split("\n\n", 1)[0]
-    assert "It is the conversation 2026-06-29-the-eleatic-critique.document.md was written in" in head
+    text = read_text(tmp_path, "the-eleatic-critique",
+                     voiced=lambda name, text: f"<{name.split('.')[1]}>" + text)
+    assert "<document>" in text and "<chat>" in text
+
+
+def test_read_file_leaves_out_the_chat_being_replied_to(tmp_path):
+    _stem_files(tmp_path, roles=("chat", "document"))
+    text = read_text(tmp_path, "the-eleatic-critique", exclude="2026/2026-06-29-the-eleatic-critique.chat.md")
+    assert text.startswith("2026-06-29-the-eleatic-critique.document.md, the document.")
+    assert "chat text" not in text and "chat.md" not in text
 
 
 def test_read_file_says_nothing_of_writing_without_a_document(tmp_path):

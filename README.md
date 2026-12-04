@@ -68,7 +68,8 @@ adds pairs that co-occur in the library's own documents. `KEYS.md`
 canonicalizes plurals, aliases and groups. Only changed documents are
 re-indexed. The server indexes in the background after any change that
 alters the index, and every library again nightly. A document is indexed
-together with the chat it was written in, and sources are kept out of the
+together with the chat it was written in, and read with it: the chat
+is the record, the document Claude's distillation of it. Sources are kept out of the
 index, which is of the author's own thought.
 
 **The server** (`noesis serve`): a FastAPI app on the `commons` box, in

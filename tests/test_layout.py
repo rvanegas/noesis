@@ -213,7 +213,7 @@ def test_voice_of_a_document_written_in_a_chat():
     from noesis.library import WRITTEN, WRITTEN_IN
     text = _annotate_voice("Prose." + WRITTEN_IN + "\n# T\n\n## Prompt\n\nQ\n\n## Claude\n\nA\n",
                            WRITTEN, ("Prompt",), ("Claude",))
-    assert text.startswith("[VOICE: the text the user settled on, which Claude may have drafted")
+    assert text.startswith("[VOICE: Claude's distillation of the chat that follows")
     assert "own writing" not in text
     assert "## Prompt\n\n[VOICE: user]" in text.split(WRITTEN_IN)[1]
 

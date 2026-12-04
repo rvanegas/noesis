@@ -27,8 +27,8 @@ def _annotate_voice(
 
     A document is the user's own writing, whole; a chat is labelled section
     by section from its speaker headings. A document written in a chat
-    (library.WRITTEN) is what the user settled on, often Claude's drafting,
-    the chat after it labelled as a chat: its prompts are the user's words.
+    (library.WRITTEN) is Claude's distillation of the chat after it, which
+    is labelled as a chat and is the record: where the two differ, it governs.
     In a channel's library (members) a document is Claude's account of what
     its members think, and each member's sections are labelled by their
     name: nobody there is the user.
@@ -39,7 +39,7 @@ def _annotate_voice(
     if role == WRITTEN:
         document, _, chat = content.partition(WRITTEN_IN)
         label = (_ACCOUNT if members else
-                 "[VOICE: the text the user settled on, which Claude may have drafted in the chat that follows]")
+                 "[VOICE: Claude's distillation of the chat that follows, endorsed on the whole; where they differ, the chat governs]")
         return (f"{label}\n\n{document}{WRITTEN_IN}"
                 + _annotate_voice(chat, "chat", user_names, llm_names, members))
     if role == "document":
@@ -94,11 +94,13 @@ def _index_prompt(content: str, word_count: int) -> str:
         "context unless a later [VOICE: user] section explicitly contradicts them; "
         "[VOICE: third-party] marks external sources or quoted voices; "
         "[VOICE: this entire document is the user's own writing] means all content is the user's voice; "
-        "[VOICE: the text the user settled on, which Claude may have drafted in the chat that follows] "
-        "marks a document written in the chat after it: the document is where the user ended up, its "
-        "wording perhaps Claude's, and the chat's [VOICE: user] sections are the user's own words, "
-        "what they asked for, objected to and meant; summarize the document, drawing on the chat for "
-        "the user's own aims and positions, and take terms from both; "
+        "[VOICE: Claude's distillation of the chat that follows, endorsed on the whole; where they differ, "
+        "the chat governs] marks a document written in the chat after it: the chat is the record of what "
+        "the user thinks, its [VOICE: user] sections the user's own words and its llm sections endorsed "
+        "unless a later [VOICE: user] section objects, the last reply standing for being left the last "
+        "word, and the document Claude's distillation of it, which may misstate the user; summarize the "
+        "two as one, taking the user's positions from the chat where the document differs, and take "
+        "terms from both; "
         "[VOICE: member — <name>] marks one member of a group speaking for themselves, and "
         "[VOICE: Claude's account of the channel members' thoughts, each attributed by name] a document "
         "reporting what each member thinks: attribute each view to the member who holds it, by name.\n"

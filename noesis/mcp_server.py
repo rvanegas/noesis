@@ -464,10 +464,12 @@ def read_file(ctx: Context, name: str, library: Library = None,
     title, any directory before it ignored. A stem, slug or title reads its
     document, else its chat, source, argument, analysis or review, in that
     order; the result names the companions, the other files of its stem, each
-    read by its name. A document's chat companion is the conversation it
-    was written in: the document is what the user settled on, often in
-    Claude's words, the chat's prompts the user's own words; read it too for
-    why the user holds a view or what exactly they said. A source is
+    read by its name. A document and the chat it was written in come
+    together, whichever is named, and are one record: the chat is what the
+    user thinks, Claude's replies in it endorsed unless a later prompt
+    objects and the last reply for being left the last word; the document,
+    Claude's distillation of it, may misstate them, and where the two
+    differ the chat governs. A source is
     third-party material, not the user's writing. An EPUB or PDF, a book or a paper, is read a part at a time:
     without `part` the result is its outline, its parts numbered with their
     titles and sizes; read the ones the question needs by their numbers. A

@@ -644,11 +644,20 @@ def _finalize(library_path: Path, entries_by_path: dict[str, DocEntry], result: 
     return warnings
 
 
-# A document with a chat of its stem was written in it, the user's prompts
-# there their own words and the document, often Claude's drafting, what they
-# settled on: the two are indexed as one entry, the document's, summarized
-# from both (role WRITTEN, the chat after WRITTEN_IN).
+# A document with a chat of its stem was written in it, and the two are one
+# record: indexed as one entry, the document's, summarized from both (role
+# WRITTEN, the chat after WRITTEN_IN), and read together (read_file). The
+# chat is the record of what the user thinks, Claude's replies in it endorsed
+# but where a later prompt objects; the document, Claude's distillation of
+# it, may misstate them (2026-12-04). WRITTEN_TOGETHER says so to a model.
 WRITTEN = "written"
+WRITTEN_TOGETHER = (
+    "A document with a chat of its stem was written in that chat, and the two are one record, "
+    "each read in full. The user keeps in the library what they endorse. The chat is the record of "
+    "what they think: Claude's replies in it are endorsed unless a later prompt objects, since each "
+    "prompt was written against the replies before it, and the last reply stands for having been "
+    "left the last word. The document is Claude's distillation of the chat, endorsed on the whole "
+    "but liable to misstate the user; where the two differ, the chat governs.")
 WRITTEN_IN = "\n\n[THE CHAT THIS DOCUMENT WAS WRITTEN IN]\n\n"
 _MAX_INDEXED = 500_000
 
@@ -998,7 +1007,8 @@ def _get_summary(library_path: Path, rel_path: str, exclude: str | None = None) 
 # ---------------------------------------------------------------------------
 
 # Which of a stem's files its stem, slug or title reads: the user's writing
-# first, then what it rests on, then what noesis wrote of it.
+# first, then what it rests on, then what noesis wrote of it. A document
+# written in a chat is read with it, whichever of the two is named (_read).
 READ_ORDER = ("document", "chat", "source", "argument", "analysis", "review")
 
 
@@ -1174,27 +1184,33 @@ def _read_in_parts(found: Path, head: list[str], part: int | None, tool: str) ->
     return Reading(found.name, "\n".join([*head, where]) + "\n\n" + text)
 
 
-def _companion_role(found: Path, companion: Path) -> str:
-    role = role_of(companion.name) or "file"
-    if role == "chat" and written_in(found) == companion:
-        return ("chat: the conversation this document was written in, not indexed apart from it; "
-                "its prompts are the user's own words, where the document may be Claude's drafting")
-    return role
-
-
 def _read(library_path: Path, query: str, exclude: str | None, voiced: Callable[[str, str], str],
           part: int | None, tool: str) -> Reading:
     found, companions = find_file(library_path, query, exclude)
+    # A document and the chat it was written in are read together, the
+    # document first, but the chat `reply` is answering, which is never read.
+    document = _written_from(found) or (found if role_of(found.name) == "document" else None)
+    chat = written_in(document) if document else None
+    if chat is not None and exclude is not None and chat.name == Path(exclude).name:
+        chat = None
+    if chat is not None:
+        companions = [p for p in companions if p not in (document, chat)]
+        head = [f"{document.name}, the document, and after it {chat.name}, the chat it was written in. "
+                + WRITTEN_TOGETHER]
+        if companions:
+            head.append("Their companions, each read by its name: "
+                        + ", ".join(f"{p.name} ({role_of(p.name) or 'file'})" for p in companions) + ".")
+        return Reading(document.name, "\n".join(head) + "\n\n"
+                       + voiced(document.name, document.read_text(encoding="utf-8", errors="replace"))
+                       + f"\n\n[{chat.name}, THE CHAT THE DOCUMENT WAS WRITTEN IN]\n\n"
+                       + voiced(chat.name, chat.read_text(encoding="utf-8", errors="replace")))
     role = role_of(found.name)
     head = [f"{found.name}" + (f", the {role}" if role else "")
             + (": third-party material, not the user's writing; cite it under '## References'"
                if role == "source" else "") + "."]
-    if role == "chat" and _written_from(found):
-        head.append(f"It is the conversation {_written_from(found).name} was written in: its prompts are "
-                    "the user's own words, the document what they settled on.")
     if companions:
         head.append("Its companions, each read by its name: "
-                    + ", ".join(f"{p.name} ({_companion_role(found, p)})" for p in companions) + ".")
+                    + ", ".join(f"{p.name} ({role_of(p.name) or 'file'})" for p in companions) + ".")
     if found.suffix.lower() in READ_IN_PARTS:
         return _read_in_parts(found, head, part, tool)
     if part is not None:
@@ -1246,10 +1262,7 @@ LIBRARY_TOOLS_PROMPT = (
     "2. Call read_file when you need a Personal Library document in full, or of any other file of the library: a document's source, argument or analysis. It takes a file's name, stem, slug or title, and says what else shares its stem.\n"
     "Follow the Related terms from each lookup to discover adjacent material, and look up all "
     "plausibly relevant terms before composing your reply. "
-    "A document with a chat of its stem was written in that chat: the document is what the user "
-    "settled on, often in Claude's words, and the chat's prompts are the user's own words, what they "
-    "asked for, objected to and meant. Read the chat too when the question is why the user holds a "
-    "view, how it developed, or what exactly they said.\n"
+    + WRITTEN_TOGETHER + " read_file gives the two together.\n"
     "Documents have dates and views may evolve or be superseded; prefer more recent documents "
     "when there is tension between them, and flag apparent contradictions to the user.\n"
     "Only include a Personal Library document in your reply if you have called read_file on it. "
@@ -1282,7 +1295,7 @@ LIBRARY_TOOLS = [
     },
     {
         "name": "read_file",
-        "description": "Read a file of the library in full, with the names of its companions (the files sharing its stem). A stem, slug or title reads its document, else its chat, source, argument, analysis or review, in that order; a document's chat companion is the conversation it was written in, its prompts the user's own words. An EPUB or PDF is read a part at a time: without a part, its outline of numbered parts; a PDF's part comes as its pages.",
+        "description": "Read a file of the library in full, with the names of its companions (the files sharing its stem). A stem, slug or title reads its document, else its chat, source, argument, analysis or review, in that order; a document and the chat it was written in are read together, whichever is named, the chat the record of what the user thinks. An EPUB or PDF is read a part at a time: without a part, its outline of numbered parts; a PDF's part comes as its pages.",
         "input_schema": {
             "type": "object",
             "properties": {
