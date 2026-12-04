@@ -16,9 +16,12 @@ COPY tests/ tests/
 COPY scripts/ scripts/
 COPY etc/config.toml /etc/noesis/config.toml
 # The icon every project shares, fetched as the image is built from where it
-# is kept (twohands' PROJECTS.md § Shared rules) and served from here. A
-# file fetched by ADD is its owner's alone, and the server does not run as root.
-ADD --chmod=644 https://twohands.co/favicon.ico https://twohands.co/icon-192.png https://twohands.co/apple-touch-icon.png /app/icons/
+# is kept (twohands' PROJECTS.md § Shared rules) and served from here. By
+# RUN, not ADD: BuildKit's cache refuses the ETag twohands.co answers. It
+# follows COPY noesis/, so a deploy with any change to the code fetches it
+# afresh; the files are 644, since the server does not run as root.
+RUN mkdir -p /app/icons && python -c "import urllib.request as u; [u.urlretrieve('https://twohands.co/' + f, '/app/icons/' + f) for f in ('favicon.ico', 'icon-192.png', 'apple-touch-icon.png')]" \
+ && chmod 644 /app/icons/*
 
 EXPOSE 8001
 CMD ["noesis", "serve", "--host", "0.0.0.0", "--port", "8001"]
