@@ -15,7 +15,10 @@ Floor's per-channel selection, enforced here — and then a search spans every
 one open and labels each result. Without it, a person with several names them
 in the conversation, and guide and the errors tell Claude to ask. They list
 each by its id and by the name the id slugs (2026-11-11, `_named`): a person
-calls a library "Philosophy", and a channel's by the channel's name.
+calls a library "Philosophy", and a channel's by the channel's name. A
+channel's library (The Floor's) is less curated and more ephemeral than a
+person's own, and guide says to take their own where a name could be either
+(2026-12-05, `_ephemeral`).
 
 Nothing here writes. edit_file is `noesis reply`'s alone, and append_turn is
 gone: claude.ai edits with its own documents, and a conversation reaches the
@@ -242,6 +245,20 @@ def _named(ids: list[str], who: str) -> str:
     return ", ".join(f'{i} ("{names[i]}")' if names.get(i) else i for i in ids) or "none"
 
 
+def _ephemeral(ids: list[str]) -> str:
+    """What to say of the channels' libraries among several (members.keeper: The
+    Floor's, `thefloor/<handle>`): less curated and more ephemeral than a
+    person's own, so a name that could be either is their own (2026-12-05)."""
+    kept = [i for i in ids if members.keeper(i.split("/", 1)[0]) is not None]
+    if not kept or len(kept) == len(ids):
+        return ""
+    whose = "is a channel's" if len(kept) == 1 else "are channels'"
+    return (f" {', '.join(kept)} {whose}, "
+            "less curated and more ephemeral than the user's own: when what the user calls a "
+            "library could be one of their own or a channel's, take their own, and search a "
+            "channel's only when they name it as one.")
+
+
 def _restricted(ctx: Context | None) -> bool:
     request = getattr(ctx.request_context, "request", None) if ctx is not None else None
     return request is not None and "libraries" in request.query_params
@@ -268,7 +285,7 @@ def _roots(library: str | None, ctx: Context | None, many: bool) -> list[tuple[s
         raise ToolError(f"this user keeps several libraries: {_named(ids, who)}. Every noesis "
                         "tool refuses without library. Pass the ones they named in this "
                         "conversation, each as library; if they named none, stop and ask them "
-                        "which before calling any noesis tool again")
+                        "which before calling any noesis tool again." + _ephemeral(ids))
     roots = []
     for lib_id in ids:
         user, _, name = lib_id.partition("/")
@@ -360,7 +377,7 @@ def guide(ctx: Context) -> str:
     elif len(open_ids) > 1:
         which = (f"This user keeps several libraries: {_named(open_ids, who)}. Use only the ones "
                  "they name in the conversation, passing each as the tools' library; if they "
-                 "have named none, ask which before searching.")
+                 "have named none, ask which before searching." + _ephemeral(open_ids))
     else:
         which = f"This user's library: {_named(open_ids, who)}." if open_ids else "This user has no library yet."
     if any(library_names(who).get(i) for i in open_ids):

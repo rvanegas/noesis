@@ -408,8 +408,13 @@ def test_the_connector_names_each_library_by_what_its_id_slugs(client, floor, da
     # made with, the channel's by the channel's.
     assert f'several libraries: ann/notes ("Notes"), thefloor/{LIB} ("Book Club")' in said
     assert "the tools take the id" in said
+    # The channel's is the less curated: a name that could be either is her own.
+    assert f"thefloor/{LIB} is a channel's, less curated and more ephemeral" in said
+    assert "take their own" in said
     with pytest.raises(mcp_server.ToolError, match=f'one of ann/notes \\("Notes"\\), thefloor/{LIB} \\("Book Club"\\)'):
         mcp_server._roots(None, None, many=False)
+    with pytest.raises(mcp_server.ToolError, match="less curated"):
+        mcp_server._roots(None, None, many=True)
 
 
 def test_the_libraries_made_before_their_names_are_named_from_their_slugs(client, floor, data, capsys):
