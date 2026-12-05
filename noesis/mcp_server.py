@@ -17,8 +17,11 @@ in the conversation, and guide and the errors tell Claude to ask. They list
 each by its id and by the name the id slugs (2026-11-11, `_named`): a person
 calls a library "Philosophy", and a channel's by the channel's name. A
 channel's library (The Floor's) is less curated and more ephemeral than a
-person's own, and guide says to take their own where a name could be either
-(2026-12-05, `_ephemeral`).
+person's own (2026-12-05, `_own_first`): guide lists their own alone, saying
+how many channels' there are, and lists those only with `channels`, which
+Claude is to ask for when the user names a channel or The Floor. Without a
+library the tools read a person's one library of their own, and refuse one
+with several; a channel's id is read when passed.
 
 Nothing here writes. edit_file is `noesis reply`'s alone, and append_turn is
 gone: claude.ai edits with its own documents, and a conversation reaches the
@@ -245,18 +248,24 @@ def _named(ids: list[str], who: str) -> str:
     return ", ".join(f'{i} ("{names[i]}")' if names.get(i) else i for i in ids) or "none"
 
 
-def _ephemeral(ids: list[str]) -> str:
-    """What to say of the channels' libraries among several (members.keeper: The
-    Floor's, `thefloor/<handle>`): less curated and more ephemeral than a
-    person's own, so a name that could be either is their own (2026-12-05)."""
+def _own_first(ids: list[str]) -> tuple[list[str], list[str]]:
+    """A person's libraries apart from the channels' they are in (members.keeper:
+    The Floor's, `thefloor/<handle>`), which are less curated and more
+    ephemeral: a connector names only their own unless asked (2026-12-05).
+    A person in channels alone has those as their own."""
     kept = [i for i in ids if members.keeper(i.split("/", 1)[0]) is not None]
-    if not kept or len(kept) == len(ids):
+    own = [i for i in ids if i not in kept]
+    return (own, kept) if own else (kept, [])
+
+
+def _unlisted(kept: list[str]) -> str:
+    if not kept:
         return ""
-    whose = "is a channel's" if len(kept) == 1 else "are channels'"
-    return (f" {', '.join(kept)} {whose}, "
-            "less curated and more ephemeral than the user's own: when what the user calls a "
-            "library could be one of their own or a channel's, take their own, and search a "
-            "channel's only when they name it as one.")
+    n = f"{len(kept)} channel" + ("s'" if len(kept) > 1 else "'s")
+    return (f" They are also in {n} libraries, from The Floor, less curated and more ephemeral "
+            "than their own and not listed here: call guide with channels set to true only when the user "
+            "names a channel or The Floor, and where a name could be one of their own or a "
+            "channel's, take their own.")
 
 
 def _restricted(ctx: Context | None) -> bool:
@@ -277,15 +286,19 @@ def _roots(library: str | None, ctx: Context | None, many: bool) -> list[tuple[s
     elif not ids:
         raise ToolError("no library is open to this conversation" if _restricted(ctx)
                         else "this user has no library yet")
+    elif not _restricted(ctx):
+        # claude.ai: the person chooses, in the conversation, among their own;
+        # a channel's is reached by naming it (_own_first).
+        own, kept = _own_first(ids)
+        if len(own) > 1:
+            raise ToolError(f"this user keeps several libraries: {_named(own, who)}. Every noesis "
+                            "tool refuses without library. Pass the ones they named in this "
+                            "conversation, each as library; if they named none, stop and ask them "
+                            "which before calling any noesis tool again." + _unlisted(kept))
+        ids = own
     elif len(ids) > 1 and not many:
         raise ToolError(f"name the library: one of {_named(ids, who)} — the one a search gave; "
                         "pass it as library")
-    elif len(ids) > 1 and not _restricted(ctx):
-        # claude.ai: the person chooses, in the conversation.
-        raise ToolError(f"this user keeps several libraries: {_named(ids, who)}. Every noesis "
-                        "tool refuses without library. Pass the ones they named in this "
-                        "conversation, each as library; if they named none, stop and ask them "
-                        "which before calling any noesis tool again." + _ephemeral(ids))
     roots = []
     for lib_id in ids:
         user, _, name = lib_id.partition("/")
@@ -359,7 +372,9 @@ Library = Annotated[str | None, Field(description=(
     "refused, and so is every retry without it."))]
 
 @_tool
-def guide(ctx: Context) -> str:
+def guide(ctx: Context, channels: Annotated[bool, Field(description=(
+        "List the channels' libraries too, from The Floor: only when the user names a "
+        "channel or The Floor."))] = False) -> str:
     """The user's noesis library: read this once per conversation, before the other
     noesis tools. How the library is organized, which of the user's libraries to
     use, how to find and cite its documents, and which voices in a chat are
@@ -374,12 +389,23 @@ def guide(ctx: Context) -> str:
                  "list_documents and lookup_term search all of them and say which each "
                  "result is in; read_file takes that library."
                  if open_ids else "No library is open to this conversation.")
-    elif len(open_ids) > 1:
-        which = (f"This user keeps several libraries: {_named(open_ids, who)}. Use only the ones "
-                 "they name in the conversation, passing each as the tools' library; if they "
-                 "have named none, ask which before searching." + _ephemeral(open_ids))
     else:
-        which = f"This user's library: {_named(open_ids, who)}." if open_ids else "This user has no library yet."
+        own, kept = _own_first(open_ids)
+        if len(own) > 1:
+            which = (f"This user keeps several libraries: {_named(own, who)}. Use only the ones "
+                     "they name in the conversation, passing each as the tools' library; if they "
+                     "have named none, ask which before searching.")
+        else:
+            which = (f"This user's library: {_named(own, who)}, which the tools read when not "
+                     "given another." if own else "This user has no library yet.")
+        if kept and channels:
+            which += (f" They are also in these channels' libraries, from The Floor, less curated "
+                      f"and more ephemeral than their own: {_named(kept, who)}. Read one only "
+                      "when the user names it, passing it as library; where a name could be one "
+                      "of their own or a channel's, take their own.")
+        else:
+            which += _unlisted(kept)
+        open_ids = own + (kept if channels else [])
     if any(library_names(who).get(i) for i in open_ids):
         which += (" A quoted name after a library's id is what its people call it, which is "
                   "how the user may name it; the tools take the id.")

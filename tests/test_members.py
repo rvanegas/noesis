@@ -404,16 +404,20 @@ def test_the_connector_names_each_library_by_what_its_id_slugs(client, floor, da
     from noesis.service import name_library
     name_library(data / "libraries/ann/notes", "Notes")
     said = mcp_server.guide(None)
-    # Each by the name its id is the slug of: one's own by the name it was
-    # made with, the channel's by the channel's.
-    assert f'several libraries: ann/notes ("Notes"), thefloor/{LIB} ("Book Club")' in said
+    # Her own by the name it was made with; the channel's, less curated, only
+    # counted until asked for (2026-12-05).
+    assert 'This user\'s library: ann/notes ("Notes")' in said
+    assert "also in 1 channel's libraries" in said and "thefloor/" not in said
     assert "the tools take the id" in said
-    # The channel's is the less curated: a name that could be either is her own.
-    assert f"thefloor/{LIB} is a channel's, less curated and more ephemeral" in said
-    assert "take their own" in said
-    with pytest.raises(mcp_server.ToolError, match=f'one of ann/notes \\("Notes"\\), thefloor/{LIB} \\("Book Club"\\)'):
-        mcp_server._roots(None, None, many=False)
-    with pytest.raises(mcp_server.ToolError, match="less curated"):
+    asked = mcp_server.guide(None, channels=True)
+    # By the channel's name, when asked for.
+    assert f'channels\' libraries, from The Floor, less curated and more ephemeral than their own: thefloor/{LIB} ("Book Club")' in asked
+    assert "take their own" in asked
+    # Without a library, her own is read; the channel's when named.
+    assert [i for i, _ in mcp_server._roots(None, None, many=False)] == ["ann/notes"]
+    assert [i for i, _ in mcp_server._roots(f"thefloor/{LIB}", None, many=True)] == [f"thefloor/{LIB}"]
+    monkeypatch.setattr(mcp_server, "_open_to", lambda ctx: ["ann/notes", "ann/zines", f"thefloor/{LIB}"])
+    with pytest.raises(mcp_server.ToolError, match=r'several libraries: ann/notes \("Notes"\), ann/zines\. .*1 channel\'s libraries'):
         mcp_server._roots(None, None, many=True)
 
 
