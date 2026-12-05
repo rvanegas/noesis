@@ -35,3 +35,5 @@ noesis = ["*.toml", "*.md", "deployed.json", "web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The checkout, not an installed noesis: the command is pipx's, apart.
+pythonpath = ["."]
