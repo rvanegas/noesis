@@ -260,3 +260,26 @@ def test_check_file_object_replacement_char(tmp_path):
 def test_a_reference_year_may_be_two_with_a_comma(line):
     from noesis.form import _validate_reference
     assert _validate_reference(line) is None
+
+
+@pytest.mark.parametrize("line", [
+    "Baluška, František, Arthur Reber (2019) *Sentience and Consciousness in Single Cells*",
+    "Łukasiewicz, Jan (1951) *Aristotle's Syllogistic*",
+    "Erdős, Paul (1947) *Some Remarks on the Theory of Graphs*",
+    "Čapek, Karel (1920) *R.U.R.*",
+    "Ögmundarson, Jón (1950) *A Saga*",
+    "Аристотель (c. 350 BCE) *Метафизика*",
+])
+def test_a_reference_name_may_be_written_in_any_alphabet_with_case(line):
+    from noesis.form import _validate_reference
+    assert _validate_reference(line) is None
+
+
+@pytest.mark.parametrize("line", [
+    "baluška, František (2019) *Sentience*",
+    "šaluka, František (2019) *Sentience*",
+    "Baluška2, František (2019) *Sentience*",
+])
+def test_a_reference_name_still_begins_with_a_capital_letter(line):
+    from noesis.form import _validate_reference
+    assert "properly capitalised" in _validate_reference(line)

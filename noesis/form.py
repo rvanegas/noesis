@@ -122,11 +122,23 @@ def slugify(title: str) -> str:
     return s
 
 
+def _uppercase_class() -> str:
+    """A character class of every uppercase letter below U+3000: Latin in all
+    its extensions (Baluška, Łukasiewicz, Erdős), Greek and Cyrillic, which
+    Python's re cannot name as a property."""
+    ranges: list[list[int]] = []
+    for code in range(0x3000):
+        if chr(code).isupper():
+            if ranges and ranges[-1][1] == code - 1:
+                ranges[-1][1] = code
+            else:
+                ranges.append([code, code])
+    return "".join(re.escape(chr(a)) + ("-" + re.escape(chr(b)) if b > a else "") for a, b in ranges)
+
+
 # A name token: a capitalised word (letters, hyphens, apostrophes) or
-# an initial such as "W." or "M. G. F."
-# Covers ASCII letters plus the common Latin-1 Supplement block (U+00C0–U+00FF),
-# which includes accented letters used in French, German, Spanish, etc.
-_NAME_TOKEN = r"[A-ZÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'\-]*\.?"
+# an initial such as "W." or "M. G. F.", in any alphabet with case.
+_NAME_TOKEN = rf"[{_uppercase_class()}](?:[^\W\d_]|['\-])*\.?"
 _NAME_ARTICLE = r"(?:van|von|de|del|den|der|di|du|la|le|ten|ter)\s+"
 _NAME = rf"(?:{_NAME_ARTICLE})?(?:{_NAME_TOKEN})(?:\s+{_NAME_TOKEN})*"
 
