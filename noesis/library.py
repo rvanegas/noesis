@@ -229,19 +229,20 @@ def write_manifest(library_path: Path, entries: list[DocEntry], timestamp: datet
         ref_str = f" · {e.inbound_count} ref{'s' if e.inbound_count != 1 else ''}" if e.inbound_count else ""
         lines.append(f"{_md_escape(e.title)} - {e.word_count}w{ref_str}")
         lines.append("")
+        # Supersession first: it says how to read the terms and summary below.
+        if stem_of(e.rel_path) in later_of:
+            lines.append(_wrap_line(summary_line(later_of[stem_of(e.rel_path)]), initial_indent="  ", subsequent_indent="  "))
+            lines.append("")
+        if e.rel_path in earlier_of:
+            lines.append(_wrap_line("Supersedes in part: " + "; ".join(named(o) for o in earlier_of[e.rel_path]),
+                                    initial_indent="  ", subsequent_indent="  "))
+            lines.append("")
         if e.terms:
             joined = "; ".join(_md_escape(t) for t in e.terms)
             lines.append(_wrap_line(joined, initial_indent="  ", subsequent_indent="  "))
             lines.append("")
         if e.summary:
             lines.append(_wrap_line(_md_escape(e.summary), initial_indent="  ", subsequent_indent="  "))
-        if stem_of(e.rel_path) in later_of:
-            lines.append("")
-            lines.append(_wrap_line(summary_line(later_of[stem_of(e.rel_path)]), initial_indent="  ", subsequent_indent="  "))
-        if e.rel_path in earlier_of:
-            lines.append("")
-            lines.append(_wrap_line("Supersedes in part: " + "; ".join(named(o) for o in earlier_of[e.rel_path]),
-                                    initial_indent="  ", subsequent_indent="  "))
         lines.append("")
         lines.append("---")
     _write(library_path / MANIFEST_FILENAME, "\n".join(lines))
@@ -975,12 +976,12 @@ def lookup_term(library_path: Path, term: str, exclude: str | None = None) -> st
             entry = entries.get(d["rel_path"])
             if entry:
                 lines.append(f"    {entry.rel_path} — {entry.title} — {entry.word_count}w")
+                if stem_of(entry.rel_path) in marked:
+                    lines.append("      " + summary_line(marked[stem_of(entry.rel_path)]))
                 if entry.summary:
                     lines.append(f"      {entry.summary}")
                 if entry.chat:
                     lines.append(f"      Written in {Path(entry.chat).name}, whose prompts are the user's own words.")
-                if stem_of(entry.rel_path) in marked:
-                    lines.append("      " + summary_line(marked[stem_of(entry.rel_path)]))
             else:
                 lines.append(f"    {d['rel_path']} — {d['title']}")
     relations = load_relations(library_path)
@@ -1000,14 +1001,14 @@ def _get_summary(library_path: Path, rel_path: str, exclude: str | None = None) 
         return f"No summary found for '{rel_path}'"
     ref_str = f" · {entry.inbound_count} ref{'s' if entry.inbound_count != 1 else ''}" if entry.inbound_count else ""
     lines = [f"{entry.rel_path} — {entry.title} — {entry.word_count}w{ref_str}"]
-    if entry.terms:
-        lines.append("  " + "; ".join(entry.terms))
-    if entry.summary:
-        lines.append("  " + entry.summary)
     from noesis.supersession import marks, stem_of, summary_line
     later = marks(list(entries.values()))[0].get(stem_of(rel_path))
     if later:
         lines.append("  " + summary_line(later))
+    if entry.terms:
+        lines.append("  " + "; ".join(entry.terms))
+    if entry.summary:
+        lines.append("  " + entry.summary)
     if entry.related:
         related_lines = []
         for title in entry.related:

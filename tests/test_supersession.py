@@ -77,6 +77,9 @@ def test_manifest_shows_each_mark_both_ways_and_index_beside_the_earlier(library
     assert "Superseded in part by: *What the Model Points At* (2026-12-20)" in nagel
     assert "Supersedes in part: *On Nagel* (2025-03-01)" in letter
     assert "Superseded" not in manifest[manifest.index("the-vehicle"):].split("---")[0]
+    # Before the terms and summary, which it says how to read.
+    assert nagel.index("Superseded in part by") < nagel.index("access") < nagel.index("  s\n")
+    assert letter.index("Supersedes in part") < letter.index("access")
     index = (library / "INDEX.md").read_text()
     assert "On Nagel (superseded in part by *What the Model Points At* (2026-12-20))" in index
     assert "The Vehicle\n" in index
@@ -87,6 +90,7 @@ def test_lookup_term_carries_the_mark(library):
     found = lookup_term(library, "access")
     nagel = found[found.index("On Nagel"):].split("\n    2")[0]
     assert "Superseded in part by: *What the Model Points At*" in nagel
+    assert nagel.index("Superseded in part by") < nagel.index("      s\n")
 
 
 def test_validate_holds_a_supersession_to_the_library(library, capsys, monkeypatch):
