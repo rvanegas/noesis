@@ -64,6 +64,7 @@ from noesis import library as lib
 from noesis import members
 from noesis import bearer
 from noesis.service import LibraryError, library_ids, library_names, library_root
+from noesis.supersession import marks, named, stem_of
 
 
 INSTRUCTIONS = "\n\n".join([
@@ -434,6 +435,7 @@ def list_documents(ctx: Context, query: str = "", library: Library = None) -> st
     summary or index terms match it, best first; a book or paper by its name alone.
     One marked "not yet indexed" was added or changed moments ago: lookup_term does not find it yet, but read_file reads it.
     One marked "read in parts" is a book or paper: read_file gives its outline, then a part by its number.
+    One marked "superseded in part by" a later text is one whose position that text has since moved: read the later one with it.
     Files are named <date>-<slug>.<role>.<ext> (role: chat, document, source, argument, analysis or review; e.g. 2026-06-29-the-eleatic-critique.chat.md), kept in a folder per year, and a name is unique across the library.
     Call guide first if you have not, and pass library: a user with several
     libraries must name the one to search, and if they have not, ask them."""
@@ -442,6 +444,7 @@ def list_documents(ctx: Context, query: str = "", library: Library = None) -> st
     empty = True
     for lib_id, root in roots:
         entries = lib.load_entries(root)
+        marked, _ = marks(entries)
         waiting = lib.unindexed_titles(root)
         books = lib.books_and_papers(root)
         empty = empty and not entries and not waiting and not books
@@ -453,8 +456,12 @@ def list_documents(ctx: Context, query: str = "", library: Library = None) -> st
             books = {rel: title for rel, title in books.items()
                      if any(t in f"{rel} {title}".lower() for t in tokens)}
         where = f" [{lib_id}]" if len(roots) > 1 else ""
-        found = [(Path(e.rel_path).name, e.title, "") for e in entries]
-        found += [(Path(rel).name, title, " (not yet indexed)") for rel, title in waiting.items()]
+
+        def mark(rel: str, note: str = "") -> str:
+            later = marked.get(stem_of(rel))
+            return note + (f" (superseded in part by {'; '.join(named(e) for e in later)})" if later else "")
+        found = [(Path(e.rel_path).name, e.title, mark(e.rel_path)) for e in entries]
+        found += [(Path(rel).name, title, mark(rel, " (not yet indexed)")) for rel, title in waiting.items()]
         found += [(Path(rel).name, title, " (read in parts)") for rel, title in books.items()]
         if not query:
             found.sort(key=lambda f: f[0], reverse=True)
@@ -471,7 +478,8 @@ def lookup_term(ctx: Context, term: str, library: Library = None) -> str:
     related terms to follow. Look up every plausibly relevant term before
     answering; the documents are the user's own writing, or what they settled
     on in a chat with Claude (one 'Written in' a chat), dated, and later ones
-    may supersede earlier.
+    may supersede earlier; one marked superseded in part names the later
+    text, which states the position wherever it bears on the earlier one.
     Call guide first if you have not, and pass library: a user with several
     libraries must name the one to search, and if they have not, ask them."""
     roots = _roots(library, ctx, many=True)

@@ -951,6 +951,14 @@ def _form_issues(path: Path, form: str) -> list[str]:
     return errs
 
 
+def _library_of(path: Path) -> Path | None:
+    """The configured library, if the file is in it."""
+    lib = load_config().library_path
+    if lib and lib.is_dir() and _is_within(path.resolve(), lib.resolve()):
+        return lib.resolve()
+    return None
+
+
 def run_validate(paths: list[Path]) -> int:
     from noesis.library import library_titles, resolve_title_among
 
@@ -979,6 +987,11 @@ def run_validate(paths: list[Path]) -> int:
                         errs.append(f"Related title does not precede this document: {entry!r}")
             except TranscriptError:
                 pass
+        if form in ("chat", "document") and not errs:
+            from noesis.supersession import check_text
+            within = _library_of(path)
+            rel = path.resolve().relative_to(within).as_posix() if within else path.name
+            errs += check_text(within, rel, _read_file(path))
 
         if errs:
             print(f"{path} [{form}]:")

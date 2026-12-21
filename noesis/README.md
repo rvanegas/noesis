@@ -160,8 +160,8 @@ The rules are the file's role's, from its name:
 
 | File | Checked for |
 |------|-------------|
-| `.chat.md` | The transcript format (all twelve rules); in a library, `## Related` titles that resolve and precede it |
-| `.document.md` | Encoding (`U+FFFC`, `[char]{dir="rtl"}`); and whether it reads like a chat, which would make its role `.chat.md` |
+| `.chat.md` | The transcript format (all twelve rules); in a library, `## Related` titles that resolve and precede it, and `## Supersedes` titles that resolve to an earlier text |
+| `.document.md` | Encoding (`U+FFFC`, `[char]{dir="rtl"}`); whether it reads like a chat, which would make its role `.chat.md`; and `## Supersedes` titles, as a chat's |
 | `.source.md`, `SYSTEM_PROMPT.md`, other `.md` | Encoding |
 | `.argument.md` | Encoding; one `## Argument` section, propositions numbered 1..N in plain integers |
 | `KEYS.md` | Encoding; known sections (Plural, Alias, Exclude, Group), bullets only under a term in Alias and Group |
@@ -266,8 +266,8 @@ A discussion in Roxana belongs to no one: anyone in it may accept or reject any 
 
 Build or update the library document index. Scans `library_path` (or a path you supply), calls an AI model to generate a summary and index terms for each document, and writes two files into the library directory:
 
-- **`MANIFEST.md`** — human-readable listing: title, word count, terms, and summary per document.
-- **`INDEX.md`** — inverted term index for use as context during `noesis reply -l`.
+- **`MANIFEST.md`** — human-readable listing: title, word count, terms, and summary per document, and its supersessions both ways.
+- **`INDEX.md`** — inverted term index for use as context during `noesis reply -l`; a superseded document's line names the later text.
 
 State is cached; only changed documents are re-indexed on subsequent runs.
 
@@ -284,6 +284,20 @@ noesis index --refs-only-all        # extract references only, no AI calls
 | `--refs-only-all` | Extract references from all documents without making any AI calls. |
 
 After indexing, noesis automatically builds a **semantic relations map** between index terms so that `lookup_term` can suggest adjacent terms. Relations are derived from an AI semantic pass plus co-occurrence analysis of document tags.
+
+#### Supersession
+
+Your position moves; your texts stay as written. A later chat or document names the earlier texts it supersedes, by title alone, in a `## Supersedes` section, the first of the final sections:
+
+```markdown
+## Supersedes
+
+| *The Hard Problem is Another Open Question*
+```
+
+Supersession is in part: wherever the later text bears on a claim of the earlier one, even without contradicting it word for word (a distinction the earlier ran together, say), the later states the position, and the earlier is read in its light; what the later does not touch still stands. Which points moved is left to the reader. A document and the chat it was written in are one record: a section in either is both's, and a mark on either falls on both.
+
+`noesis index` keeps the marks in `.noesis/manifest.json` and shows them in `MANIFEST.md` (*Superseded in part by* on the earlier text, *Supersedes in part* on the later) and `INDEX.md`. From then on `read_file` puts a notice before the earlier text naming the later one, and `lookup_term`, the summaries `reply` preloads and `list_documents` say *superseded in part by* it. `noesis validate` checks that each title is an earlier text of the library.
 
 #### KEYS.md
 
@@ -541,7 +555,7 @@ Files must satisfy these rules, enforced by `noesis validate` and auto-fixed whe
 6. `##` section headers with non-empty labels.
 7. Use `## GPT` not `## ChatGPT`.
 8. Each section preceded and followed by a blank line.
-9. `## Notes` (if present) must come before `## Related`; `## Related` (if present) must come before `## References`; `## References` must be the final section.
+9. The final sections, each optional, come last and in this order: `## Supersedes`, `## Notes`, `## Related`, `## References`.
 10. Reference lines: `| Last, First (year) *Italicized Title*`.
 11. Multi-author: `| Last1, First1, First2 Last2, ... (year) *Title*`.
 12. Note lines: `| [n] Text` with n consecutive starting from 1.

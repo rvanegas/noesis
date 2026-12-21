@@ -11,7 +11,7 @@ Format rules:
   6. Arbitrary sections with ## headers (one or more words)
   7. '## ChatGPT' is disallowed — use '## GPT' instead
   8. Each section is preceded and followed by a blank line
-  9. References, if present, must be the final section; Related (if present) must come just before References; Notes (if present) must come just before Related (or References if no Related, or be last if neither)
+  9. The final sections, each optional, come last and in this order: Supersedes, Notes, Related, References
  10. Each reference: | Last, First (year) *Title*
  11. Multi-author: | Last1, First1, First2 Last2, ... (year) *Title*
  12. Each note line: | [n] Text, with n consecutive starting from 1
@@ -522,35 +522,29 @@ def check_file(path: Path) -> list[str]:
     for fix in spacing_fixes:
         errors.append(fix + " — run 'noesis fix' to correct")
 
-    # ── 10. Notes/Related/References ordering and position ───────────
-    # Required tail order (all optional): Notes → Related → References
-    # References must be last; Related just before it; Notes just before Related.
-    notes_si = next((si for si, (_, h) in enumerate(sections) if h[3:].strip() == "Notes"), None)
-    related_si = next((si for si, (_, h) in enumerate(sections) if h[3:].strip() == "Related"), None)
-    refs_si = next((si for si, (_, h) in enumerate(sections) if h[3:].strip() == "References"), None)
-
-    if refs_si is not None and refs_si != len(sections) - 1:
-        idx, _ = sections[refs_si]
-        err(idx + 1, "'## References' must be the final section but appears before other sections")
-        return errors
-
-    if related_si is not None:
-        expected = len(sections) - 1 if refs_si is None else refs_si - 1
-        if related_si != expected:
-            idx, _ = sections[related_si]
-            err(idx + 1, "'## Related' must appear just before '## References' (or at the end if no References section)")
+    # ── 10. the final sections' order and position ───────────────────
+    # Each optional; those present are the file's last, in this order.
+    tail = ("Supersedes", "Notes", "Related", "References")
+    at = {name: next((si for si, (_, h) in enumerate(sections) if h[3:].strip() == name), None) for name in tail}
+    supersedes_si, notes_si, related_si, refs_si = (at[name] for name in tail)
+    present = [name for name in tail if at[name] is not None]
+    for offset, name in enumerate(present):
+        expected = len(sections) - len(present) + offset
+        if at[name] != expected:
+            idx, _ = sections[at[name]]
+            following = present[offset + 1:]
+            where = f"just before '## {following[0]}'" if following else "as the final section"
+            err(idx + 1, f"'## {name}' must appear {where}: the final sections come last, in the order "
+                         + ", ".join(tail))
             return errors
 
-    if notes_si is not None:
-        if related_si is not None:
-            expected = related_si - 1
-        elif refs_si is not None:
-            expected = refs_si - 1
-        else:
-            expected = len(sections) - 1
-        if notes_si != expected:
-            idx, _ = sections[notes_si]
-            err(idx + 1, "'## Notes' must appear just before '## Related' or '## References' (or at the end if neither is present)")
+    # ── validate Supersedes lines ────────────────────────────────────
+    if supersedes_si is not None:
+        from noesis.supersession import parse_lines
+        sup_idx, _ = sections[supersedes_si]
+        body_end = next((i for i in range(sup_idx + 1, n) if re.match(r"^## ", lines[i])), n)
+        for number, message in parse_lines("\n".join(lines[sup_idx + 1:body_end]))[1]:
+            err(sup_idx + 1 + number, f"supersedes line {message}")
             return errors
 
     # ── 11/12. validate reference lines ──────────────────────────────

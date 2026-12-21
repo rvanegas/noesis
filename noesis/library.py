@@ -78,7 +78,7 @@ def _write(path: Path, text: str) -> None:
 _REFS_SECTION_RE = re.compile(r"^## References\s*$", re.MULTILINE)
 _RELATED_SECTION_RE = re.compile(r"^## Related\s*$", re.MULTILINE)
 _NEXT_H2_RE = re.compile(r"^## ", re.MULTILINE)
-_STRUCTURAL_HEADINGS = frozenset({"References", "Notes", "Related"})
+_STRUCTURAL_HEADINGS = frozenset({"Supersedes", "References", "Notes", "Related"})
 
 # A dated file names its role: <date>-<slug>.<role>.<ext>. chat, document and
 # source are written or added by people (a transcript, their own prose,
@@ -112,6 +112,7 @@ class DocEntry:
     related: tuple[str, ...] | None = None   # None = not yet extracted
     inbound_count: int = 0                   # number of other docs listing this in ## Related
     chat: str | None = None                  # the chat a document was written in, indexed with it
+    supersedes: tuple[str, ...] | None = None  # titles its ## Supersedes names (supersession.py); None = not yet extracted
 
 
 def _extract_title(content: str, fallback: str) -> str:
@@ -213,6 +214,8 @@ def _normalize_initials(term: str) -> str:
 
 
 def write_manifest(library_path: Path, entries: list[DocEntry], timestamp: datetime.datetime) -> None:
+    from noesis.supersession import marks, named, stem_of, summary_line
+    later_of, earlier_of = marks(entries)
     lines = [
         "",
         "# Manifest",
@@ -232,6 +235,13 @@ def write_manifest(library_path: Path, entries: list[DocEntry], timestamp: datet
             lines.append("")
         if e.summary:
             lines.append(_wrap_line(_md_escape(e.summary), initial_indent="  ", subsequent_indent="  "))
+        if stem_of(e.rel_path) in later_of:
+            lines.append("")
+            lines.append(_wrap_line(summary_line(later_of[stem_of(e.rel_path)]), initial_indent="  ", subsequent_indent="  "))
+        if e.rel_path in earlier_of:
+            lines.append("")
+            lines.append(_wrap_line("Supersedes in part: " + "; ".join(named(o) for o in earlier_of[e.rel_path]),
+                                    initial_indent="  ", subsequent_indent="  "))
         lines.append("")
         lines.append("---")
     _write(library_path / MANIFEST_FILENAME, "\n".join(lines))
@@ -356,6 +366,8 @@ def write_index(library_path: Path, entries: list[DocEntry]) -> list[str]:
     _write(_terms_state_path(library_path), json.dumps(data, indent=2))
 
     # Markdown mirror
+    from noesis.supersession import marks, named, stem_of
+    later_of, _ = marks(entries)
     relations = load_relations(library_path)
     total = len(inverted)
     lines = ["", "# Index", "", f"{total} term(s).", ""]
@@ -374,7 +386,9 @@ def write_index(library_path: Path, entries: list[DocEntry]) -> list[str]:
     for term in sorted(inverted, key=str.casefold):
         lines.append(_md_escape(term))
         for f in sorted(inverted[term], key=lambda x: x["rel_path"]):
-            lines.append(f"  {_md_escape(f['rel_path'])} — {_md_escape(f['title'])}")
+            later = later_of.get(stem_of(f["rel_path"]))
+            mark = f" (superseded in part by {'; '.join(named(e) for e in later)})" if later else ""
+            lines.append(f"  {_md_escape(f['rel_path'])} — {_md_escape(f['title'])}{mark}")
         related = relations.get(term, [])
         if related:
             joined = "; ".join(_md_escape(r) for r in sorted(related, key=str.casefold))
@@ -434,12 +448,14 @@ def _entry_to_dict(e: DocEntry) -> dict:
         "related": list(e.related) if e.related is not None else None,
         "inbound_count": e.inbound_count,
         "chat": e.chat,
+        "supersedes": list(e.supersedes) if e.supersedes is not None else None,
     }
 
 
 def _entry_from_dict(d: dict) -> DocEntry:
     refs = d.get("refs")
     related = d.get("related")
+    supersedes = d.get("supersedes")
     return DocEntry(
         rel_path=d["rel_path"],
         title=d["title"],
@@ -451,6 +467,7 @@ def _entry_from_dict(d: dict) -> DocEntry:
         related=tuple(related) if related is not None else None,
         inbound_count=d.get("inbound_count", 0),
         chat=d.get("chat"),
+        supersedes=tuple(supersedes) if supersedes is not None else None,
     )
 
 
@@ -682,12 +699,14 @@ def _union(*parts: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(x for part in parts for x in part))
 
 
-def _citations(content: str, chat_text: str | None) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """A document's refs and related, its chat's with them."""
+def _citations(content: str, chat_text: str | None) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+    """A document's refs, related and supersedes, its chat's with them."""
+    from noesis.supersession import titles_in
     if chat_text is None:
-        return _extract_refs(content), _extract_related(content)
+        return _extract_refs(content), _extract_related(content), titles_in(content)
     return (_union(_extract_refs(content), _extract_refs(chat_text)),
-            _union(_extract_related(content), _extract_related(chat_text)))
+            _union(_extract_related(content), _extract_related(chat_text)),
+            _union(titles_in(content), titles_in(chat_text)))
 
 
 def build_index(
@@ -714,18 +733,12 @@ def build_index(
                 continue
             refs: tuple[str, ...] = ()
             related: tuple[str, ...] = ()
+            supersedes: tuple[str, ...] = ()
             if md_path.stat().st_size <= _MAX_INDEXED:
                 content = md_path.read_text(encoding="utf-8", errors="replace")
                 chat = written_in(md_path) if existing.chat else None
-                refs, related = _citations(content, chat.read_text(encoding="utf-8", errors="replace") if chat else None)
-            updated = DocEntry(
-                rel_path=existing.rel_path, title=existing.title,
-                word_count=existing.word_count, summary=existing.summary,
-                terms=existing.terms, indexed_at=existing.indexed_at,
-                refs=refs,
-                related=related,
-                chat=existing.chat,
-            )
+                refs, related, supersedes = _citations(content, chat.read_text(encoding="utf-8", errors="replace") if chat else None)
+            updated = replace(existing, refs=refs, related=related, supersedes=supersedes, inbound_count=0)
             result.append(updated)
             entries_by_path[rel_path] = updated
             if on_progress:
@@ -757,20 +770,19 @@ def build_index(
 
         existing = entries_by_path.get(rel_path)
         if existing is not None and changed <= existing.indexed_at and existing.chat == chat_rel:
-            if existing.refs is not None and existing.related is not None:
+            if existing.refs is not None and existing.related is not None and existing.supersedes is not None:
                 result.append(existing)
                 if on_progress:
                     on_progress(rel_path, "cached")
                 continue
-            # One-off: back-fill refs/related for entries cached before these fields existed.
+            # Back-fill what entries cached before these fields existed lack.
             content = md_path.read_text(encoding="utf-8", errors="replace")
-            updated = DocEntry(
-                rel_path=existing.rel_path, title=existing.title,
-                word_count=existing.word_count, summary=existing.summary,
-                terms=existing.terms, indexed_at=existing.indexed_at,
-                refs=existing.refs if existing.refs is not None else _extract_refs(content),
-                related=existing.related if existing.related is not None else _extract_related(content),
-                chat=existing.chat,
+            refs, related, supersedes = _citations(content, chat.read_text(encoding="utf-8", errors="replace") if chat else None)
+            updated = replace(
+                existing, inbound_count=0,
+                refs=existing.refs if existing.refs is not None else refs,
+                related=existing.related if existing.related is not None else related,
+                supersedes=existing.supersedes if existing.supersedes is not None else supersedes,
             )
             result.append(updated)
             entries_by_path[rel_path] = updated
@@ -807,11 +819,11 @@ def build_index(
             if clean:
                 terms.append(clean)
 
-        refs, related = _citations(content, chat_text)
+        refs, related, supersedes = _citations(content, chat_text)
         entry = DocEntry(
             rel_path=rel_path, title=title, word_count=wc,
             summary=summary, terms=tuple(terms), indexed_at=now_ts,
-            refs=refs, related=related, chat=chat_rel,
+            refs=refs, related=related, chat=chat_rel, supersedes=supersedes,
         )
         result.append(entry)
         if entry.summary and entry.terms:
@@ -950,6 +962,8 @@ def lookup_term(library_path: Path, term: str, exclude: str | None = None) -> st
             msg += " Similar index terms: " + "; ".join(folded_to_orig[s] for s in suggestions)
         return msg
     entries = _load_state(library_path)
+    from noesis.supersession import marks, stem_of, summary_line
+    marked, _ = marks(list(entries.values()))
     lines = [key]
     # Most-referenced documents first; rel_path breaks ties deterministically.
     docs = sorted(term_map[key], key=lambda x: (-entries[x["rel_path"]].inbound_count if x["rel_path"] in entries else 0, x["rel_path"]))
@@ -965,6 +979,8 @@ def lookup_term(library_path: Path, term: str, exclude: str | None = None) -> st
                     lines.append(f"      {entry.summary}")
                 if entry.chat:
                     lines.append(f"      Written in {Path(entry.chat).name}, whose prompts are the user's own words.")
+                if stem_of(entry.rel_path) in marked:
+                    lines.append("      " + summary_line(marked[stem_of(entry.rel_path)]))
             else:
                 lines.append(f"    {d['rel_path']} — {d['title']}")
     relations = load_relations(library_path)
@@ -988,6 +1004,10 @@ def _get_summary(library_path: Path, rel_path: str, exclude: str | None = None) 
         lines.append("  " + "; ".join(entry.terms))
     if entry.summary:
         lines.append("  " + entry.summary)
+    from noesis.supersession import marks, stem_of, summary_line
+    later = marks(list(entries.values()))[0].get(stem_of(rel_path))
+    if later:
+        lines.append("  " + summary_line(later))
     if entry.related:
         related_lines = []
         for title in entry.related:
@@ -1187,6 +1207,9 @@ def _read_in_parts(found: Path, head: list[str], part: int | None, tool: str) ->
 def _read(library_path: Path, query: str, exclude: str | None, voiced: Callable[[str, str], str],
           part: int | None, tool: str) -> Reading:
     found, companions = find_file(library_path, query, exclude)
+    from noesis.supersession import marks, notice, stem_of
+    later = marks(load_entries(library_path))[0].get(stem_of(found.relative_to(library_path).as_posix()))
+    warning = "\n" + notice(later) if later else ""
     # A document and the chat it was written in are read together, the
     # document first, but the chat `reply` is answering, which is never read.
     document = _written_from(found) or (found if role_of(found.name) == "document" else None)
@@ -1200,7 +1223,7 @@ def _read(library_path: Path, query: str, exclude: str | None, voiced: Callable[
         if companions:
             head.append("Their companions, each read by its name: "
                         + ", ".join(f"{p.name} ({role_of(p.name) or 'file'})" for p in companions) + ".")
-        return Reading(document.name, "\n".join(head) + "\n\n"
+        return Reading(document.name, "\n".join(head) + warning + "\n\n"
                        + voiced(document.name, document.read_text(encoding="utf-8", errors="replace"))
                        + f"\n\n[{chat.name}, THE CHAT THE DOCUMENT WAS WRITTEN IN]\n\n"
                        + voiced(chat.name, chat.read_text(encoding="utf-8", errors="replace")))
@@ -1211,6 +1234,8 @@ def _read(library_path: Path, query: str, exclude: str | None, voiced: Callable[
     if companions:
         head.append("Its companions, each read by its name: "
                     + ", ".join(f"{p.name} ({role_of(p.name) or 'file'})" for p in companions) + ".")
+    if warning:
+        head.append(warning.lstrip("\n"))
     if found.suffix.lower() in READ_IN_PARTS:
         return _read_in_parts(found, head, part, tool)
     if part is not None:
@@ -1264,7 +1289,12 @@ LIBRARY_TOOLS_PROMPT = (
     "plausibly relevant terms before composing your reply. "
     + WRITTEN_TOGETHER + " read_file gives the two together.\n"
     "Documents have dates and views may evolve or be superseded; prefer more recent documents "
-    "when there is tension between them, and flag apparent contradictions to the user.\n"
+    "when there is tension between them, and flag apparent contradictions to the user. "
+    "A text marked superseded in part (read_file says so before it, lookup_term beside it) is one "
+    "whose position has since moved: wherever the later text named bears on its claims, even "
+    "without contradicting it word for word, the later text states the position, and the earlier "
+    "is read in its light; what the later text does not touch still stands. Read the later text "
+    "before attributing a view from the earlier.\n"
     "Only include a Personal Library document in your reply if you have called read_file on it. "
     "List any newly cited works under '## References' — additions only; do not repeat works already in the accumulated references. "
     "Do not insert a horizontal rule before these sections.\n\n"

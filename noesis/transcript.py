@@ -10,6 +10,7 @@ HEADING_RE = re.compile(rf"^({_H})\s+(.+?)\s*$", re.MULTILINE)
 _REFS_HEADING_RE = re.compile(rf"^({_H}) References\s*$", re.MULTILINE)
 _NOTES_HEADING_RE = re.compile(rf"^({_H}) Notes\s*$", re.MULTILINE)
 _RELATED_HEADING_RE = re.compile(rf"^({_H}) Related\s*$", re.MULTILINE)
+_SUPERSEDES_HEADING_RE = re.compile(rf"^({_H}) Supersedes\s*$", re.MULTILINE)
 _NEXT_HEADING_RE = re.compile(rf"^{_H} ", re.MULTILINE)
 ASSISTANT_NAME = "Claude"  # default for noesis-format transcripts
 REFERENCE_LINE_RE = re.compile(r"^\| .+\([^)]+\).+$")
@@ -152,6 +153,11 @@ def parse_transcript(text: str, assistant_name: str = ASSISTANT_NAME) -> Transcr
                     references.append(_normalize_ref(stripped))
             continue
 
+        if speaker == "Supersedes":
+            if seen_references:
+                raise TranscriptError("'## Supersedes' must come before '## References'.")
+            continue
+
         if speaker == "Notes":
             if seen_references:
                 raise TranscriptError("'## Notes' must come before '## References'.")
@@ -202,12 +208,13 @@ def append_assistant_reply(text: str, reply: str, assistant_name: str = ASSISTAN
 
     new_turn = f"{heading} {assistant_name}\n\n{cleaned_reply}"
 
+    supersedes_match = _SUPERSEDES_HEADING_RE.search(text)
     notes_match = _NOTES_HEADING_RE.search(text)
     related_match = _RELATED_HEADING_RE.search(text)
     refs_match = _REFS_HEADING_RE.search(text)
 
-    # Insert before whichever special section (Notes, Related, or References) comes first
-    candidates = [m for m in (notes_match, related_match, refs_match) if m is not None]
+    # Insert before whichever final section (Supersedes, Notes, Related, or References) comes first
+    candidates = [m for m in (supersedes_match, notes_match, related_match, refs_match) if m is not None]
     anchor = min(candidates, key=lambda m: m.start()) if candidates else None
 
     if anchor:
@@ -331,7 +338,7 @@ def collect_citations(text: str) -> tuple[str, list[str], list[str]]:
     cited = [s for s in sections if s[0] in ("Related", "References")]
     if not cited:
         return text, [], []
-    last_turn = max((s[1] for s in sections if s[0] not in ("Notes", "Related", "References")), default=-1)
+    last_turn = max((s[1] for s in sections if s[0] not in ("Supersedes", "Notes", "Related", "References")), default=-1)
     trailing = [s for s in cited if s[1] > last_turn]
     order = trailing + [s for s in cited if s[1] < last_turn]
 

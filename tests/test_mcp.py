@@ -358,6 +358,22 @@ def test_list_documents_names_what_is_not_yet_indexed(library):
     assert "Old Roman (not yet indexed)" in text(call(url, "ann", "list_documents", {"query": "roman"}))
 
 
+def test_a_superseded_text_is_marked_where_it_is_listed_and_read(library):
+    root, url = library
+    (root / ".noesis" / "manifest.json").write_text(json.dumps({"entries": [
+        {"rel_path": "2026/2026-10-27-essay.document.md", "title": "Essay", "word_count": 2,
+         "summary": "On prose.", "terms": ["prose"], "refs": [], "related": [], "supersedes": ["Old Roman"]},
+        {"rel_path": "2025/2025-04-25-old-roman.chat.md", "title": "Old Roman", "word_count": 2,
+         "summary": "Hello.", "terms": ["rome"], "refs": [], "related": ["| *Essay*"], "supersedes": []},
+    ]}))
+    listed = text(call(url, "ann", "list_documents", {}))
+    assert "2025-04-25-old-roman.chat.md — Old Roman (superseded in part by *Essay* (2026-10-27))" in listed
+    assert "Essay\n" in listed + "\n"
+    read = text(call(url, "ann", "read_file", {"name": "Old Roman"}))
+    assert "SUPERSEDED IN PART" in read and "*Essay* (2026-10-27), 2026-10-27-essay.document.md," in read
+    assert "SUPERSEDED" not in text(call(url, "ann", "read_file", {"name": "Essay"}))
+
+
 def test_list_documents_names_books_and_papers(library):
     root, url = library
     (root / "2026" / "2026-11-01-tiempo-de-hormigas.source.epub").write_bytes(b"PK")
