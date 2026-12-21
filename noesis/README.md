@@ -297,7 +297,7 @@ Your position moves; your texts stay as written. A later chat or document names 
 
 Supersession is in part: wherever the later text bears on a claim of the earlier one, even without contradicting it word for word (a distinction the earlier ran together, say), the later states the position, and the earlier is read in its light; what the later does not touch still stands. Which points moved is left to the reader. A document and the chat it was written in are one record: a section in either is both's, and a mark on either falls on both.
 
-`noesis index` keeps the marks in `.noesis/manifest.json` and shows them in `MANIFEST.md` (*Superseded in part by* on the earlier text, *Supersedes in part* on the later) and `INDEX.md`. From then on `read_file` puts a notice before the earlier text naming the later one, and `lookup_term`, the summaries `reply` preloads and `list_documents` say *superseded in part by* it. `noesis validate` checks that each title is an earlier text of the library.
+`noesis index` keeps the marks in `.noesis/manifest.json` and shows them in `MANIFEST.md` (*Superseded by* on the earlier text, *Supersedes* on the later, a text to a line, before the terms and summary) and `INDEX.md` (a *superseded by* line under the earlier document's). From then on `read_file` puts a notice before the earlier text naming the later one, and `lookup_term`, the summaries `reply` preloads and `list_documents` say it is *superseded by* it. The listings never say *in part*: every supersession is partial, and the notice says so. `noesis validate` checks that each title is an earlier text of the library.
 
 #### KEYS.md
 

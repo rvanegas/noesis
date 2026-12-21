@@ -112,9 +112,17 @@ def notice(later: list) -> str:
             "later text does not touch still stand.")
 
 
-def summary_line(later: list) -> str:
-    """A superseded text's line in lookup_term, the preloaded summaries and MANIFEST.md."""
-    return "Superseded in part by: " + "; ".join(named(e) for e in later)
+def listed(entry) -> str:
+    """A text as the listings name it, `path — Title`, the date in its path.
+    Every supersession is partial, so they say "superseded by", never "in
+    part": the notice and the instructions say what it means."""
+    return f"{entry.rel_path} — {entry.title}"
+
+
+def listing(label: str, entries: list, indent: str) -> list[str]:
+    """`label:`, then a text to a line, as MANIFEST.md, lookup_term and the
+    preloaded summaries show a mark."""
+    return [f"{indent}{label}:"] + [f"{indent}  {listed(e)}" for e in entries]
 
 
 def check_text(library_path: Path | None, rel_path: str, text: str) -> list[str]:

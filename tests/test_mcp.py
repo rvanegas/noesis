@@ -367,7 +367,7 @@ def test_a_superseded_text_is_marked_where_it_is_listed_and_read(library):
          "summary": "Hello.", "terms": ["rome"], "refs": [], "related": ["| *Essay*"], "supersedes": []},
     ]}))
     listed = text(call(url, "ann", "list_documents", {}))
-    assert "2025-04-25-old-roman.chat.md — Old Roman (superseded in part by *Essay* (2026-10-27))" in listed
+    assert "2025-04-25-old-roman.chat.md — Old Roman (superseded by 2026-10-27-essay.document.md)" in listed
     assert "Essay\n" in listed + "\n"
     read = text(call(url, "ann", "read_file", {"name": "Old Roman"}))
     assert "SUPERSEDED IN PART" in read and "*Essay* (2026-10-27), 2026-10-27-essay.document.md," in read

@@ -35,3 +35,12 @@ is both's, and a mark falls on the earlier text's stem, chat and document
 alike. The same holds in a channel's library, of many authors: the notice
 names no one, and whose the position is comes from what a reader is told of
 the library's voices.
+
+**The listings say "superseded by", never "in part"** (2026-12-21): every
+supersession is partial, so the words distinguished nothing and only
+lengthened the line. What partial means is said where a reader meets the
+text, in `read_file`'s notice and the instructions. A mark is a text to a
+line, `path — Title` as the generated files name a document: under
+*Superseded by* and *Supersedes* in `MANIFEST.md`, before the terms and
+summary it qualifies, and in `INDEX.md` on a line under the document's own,
+which stays like every other.

@@ -214,7 +214,7 @@ def _normalize_initials(term: str) -> str:
 
 
 def write_manifest(library_path: Path, entries: list[DocEntry], timestamp: datetime.datetime) -> None:
-    from noesis.supersession import marks, named, stem_of, summary_line
+    from noesis.supersession import listing, marks, stem_of
     later_of, earlier_of = marks(entries)
     lines = [
         "",
@@ -231,11 +231,10 @@ def write_manifest(library_path: Path, entries: list[DocEntry], timestamp: datet
         lines.append("")
         # Supersession first: it says how to read the terms and summary below.
         if stem_of(e.rel_path) in later_of:
-            lines.append(_wrap_line(summary_line(later_of[stem_of(e.rel_path)]), initial_indent="  ", subsequent_indent="  "))
+            lines += [_md_escape(line) for line in listing("Superseded by", later_of[stem_of(e.rel_path)], "  ")]
             lines.append("")
         if e.rel_path in earlier_of:
-            lines.append(_wrap_line("Supersedes in part: " + "; ".join(named(o) for o in earlier_of[e.rel_path]),
-                                    initial_indent="  ", subsequent_indent="  "))
+            lines += [_md_escape(line) for line in listing("Supersedes", earlier_of[e.rel_path], "  ")]
             lines.append("")
         if e.terms:
             joined = "; ".join(_md_escape(t) for t in e.terms)
@@ -367,7 +366,7 @@ def write_index(library_path: Path, entries: list[DocEntry]) -> list[str]:
     _write(_terms_state_path(library_path), json.dumps(data, indent=2))
 
     # Markdown mirror
-    from noesis.supersession import marks, named, stem_of
+    from noesis.supersession import listed, marks, stem_of
     later_of, _ = marks(entries)
     relations = load_relations(library_path)
     total = len(inverted)
@@ -387,9 +386,9 @@ def write_index(library_path: Path, entries: list[DocEntry]) -> list[str]:
     for term in sorted(inverted, key=str.casefold):
         lines.append(_md_escape(term))
         for f in sorted(inverted[term], key=lambda x: x["rel_path"]):
-            later = later_of.get(stem_of(f["rel_path"]))
-            mark = f" (superseded in part by {'; '.join(named(e) for e in later)})" if later else ""
-            lines.append(f"  {_md_escape(f['rel_path'])} — {_md_escape(f['title'])}{mark}")
+            lines.append(f"  {_md_escape(f['rel_path'])} — {_md_escape(f['title'])}")
+            # Under the document's line, which stays like every other.
+            lines += [f"    superseded by {_md_escape(listed(e))}" for e in later_of.get(stem_of(f["rel_path"]), [])]
         related = relations.get(term, [])
         if related:
             joined = "; ".join(_md_escape(r) for r in sorted(related, key=str.casefold))
@@ -963,7 +962,7 @@ def lookup_term(library_path: Path, term: str, exclude: str | None = None) -> st
             msg += " Similar index terms: " + "; ".join(folded_to_orig[s] for s in suggestions)
         return msg
     entries = _load_state(library_path)
-    from noesis.supersession import marks, stem_of, summary_line
+    from noesis.supersession import listing, marks, stem_of
     marked, _ = marks(list(entries.values()))
     lines = [key]
     # Most-referenced documents first; rel_path breaks ties deterministically.
@@ -977,7 +976,7 @@ def lookup_term(library_path: Path, term: str, exclude: str | None = None) -> st
             if entry:
                 lines.append(f"    {entry.rel_path} — {entry.title} — {entry.word_count}w")
                 if stem_of(entry.rel_path) in marked:
-                    lines.append("      " + summary_line(marked[stem_of(entry.rel_path)]))
+                    lines += listing("Superseded by", marked[stem_of(entry.rel_path)], "      ")
                 if entry.summary:
                     lines.append(f"      {entry.summary}")
                 if entry.chat:
@@ -1001,10 +1000,10 @@ def _get_summary(library_path: Path, rel_path: str, exclude: str | None = None) 
         return f"No summary found for '{rel_path}'"
     ref_str = f" · {entry.inbound_count} ref{'s' if entry.inbound_count != 1 else ''}" if entry.inbound_count else ""
     lines = [f"{entry.rel_path} — {entry.title} — {entry.word_count}w{ref_str}"]
-    from noesis.supersession import marks, stem_of, summary_line
+    from noesis.supersession import listing, marks, stem_of
     later = marks(list(entries.values()))[0].get(stem_of(rel_path))
     if later:
-        lines.append("  " + summary_line(later))
+        lines += listing("Superseded by", later, "  ")
     if entry.terms:
         lines.append("  " + "; ".join(entry.terms))
     if entry.summary:
@@ -1291,8 +1290,8 @@ LIBRARY_TOOLS_PROMPT = (
     + WRITTEN_TOGETHER + " read_file gives the two together.\n"
     "Documents have dates and views may evolve or be superseded; prefer more recent documents "
     "when there is tension between them, and flag apparent contradictions to the user. "
-    "A text marked superseded in part (read_file says so before it, lookup_term beside it) is one "
-    "whose position has since moved: wherever the later text named bears on its claims, even "
+    "A text marked superseded by a later one (read_file says so before it, lookup_term beside it) is one "
+    "whose position has since moved, and always only in part: wherever the later text named bears on its claims, even "
     "without contradicting it word for word, the later text states the position, and the earlier "
     "is read in its light; what the later text does not touch still stands. Read the later text "
     "before attributing a view from the earlier.\n"

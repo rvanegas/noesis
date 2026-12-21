@@ -72,16 +72,21 @@ def test_a_chats_declaration_is_its_documents_too(library):
 def test_manifest_shows_each_mark_both_ways_and_index_beside_the_earlier(library):
     _index(library)
     manifest = (library / "MANIFEST.md").read_text()
-    nagel = manifest[manifest.index("2025-03-01-on-nagel"):].split("---")[0]
-    letter = manifest[manifest.index(LATER):].split("---")[0]
-    assert "Superseded in part by: *What the Model Points At* (2026-12-20)" in nagel
-    assert "Supersedes in part: *On Nagel* (2025-03-01)" in letter
+    # Each entry by its header: its path, then its title. The path alone is now
+    # also in the other's mark.
+    nagel = manifest[manifest.index("2025-03-01-on-nagel.document.md\nOn Nagel -"):].split("---")[0]
+    letter = manifest[manifest.index(f"{LATER}.document.md\nWhat the Model Points At -"):].split("---")[0]
+    assert f"  Superseded by:\n    2026/{LATER}.document.md — What the Model Points At\n" in nagel
+    assert "  Supersedes:\n    2025/2025-03-01-on-nagel.document.md — On Nagel\n" in letter
     assert "Superseded" not in manifest[manifest.index("the-vehicle"):].split("---")[0]
     # Before the terms and summary, which it says how to read.
-    assert nagel.index("Superseded in part by") < nagel.index("access") < nagel.index("  s\n")
-    assert letter.index("Supersedes in part") < letter.index("access")
+    assert nagel.index("Superseded by") < nagel.index("access") < nagel.index("  s\n")
+    assert letter.index("Supersedes") < letter.index("access")
+    assert "in part" not in manifest
     index = (library / "INDEX.md").read_text()
-    assert "On Nagel (superseded in part by *What the Model Points At* (2026-12-20))" in index
+    # The document's line as every other's, the mark on its own line under it.
+    assert ("  2025/2025-03-01-on-nagel.document.md — On Nagel\n"
+            f"    superseded by 2026/{LATER}.document.md — What the Model Points At\n") in index
     assert "The Vehicle\n" in index
 
 
@@ -89,8 +94,8 @@ def test_lookup_term_carries_the_mark(library):
     _index(library)
     found = lookup_term(library, "access")
     nagel = found[found.index("On Nagel"):].split("\n    2")[0]
-    assert "Superseded in part by: *What the Model Points At*" in nagel
-    assert nagel.index("Superseded in part by") < nagel.index("      s\n")
+    assert f"      Superseded by:\n        2026/{LATER}.document.md — What the Model Points At\n" in nagel
+    assert nagel.index("Superseded by") < nagel.index("      s\n")
 
 
 def test_validate_holds_a_supersession_to_the_library(library, capsys, monkeypatch):
