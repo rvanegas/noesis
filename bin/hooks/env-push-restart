@@ -1,0 +1,18 @@
+#!/bin/bash
+# ts env-push's restart: noesis runs under docker compose, not systemd, and a
+# container reads its env_file only when it is created, so it is recreated.
+# Proves the restart itself, as env-push does through systemd's start time:
+# the container's start time must have moved.
+set -euo pipefail
+started() {
+  ssh -o BatchMode=yes "$HOST" \
+    'cd ~/noesis && docker inspect -f "{{.State.StartedAt}}" "$(docker compose ps -q noesis)"' 2>/dev/null || true
+}
+BEFORE=$(started)
+ssh -o BatchMode=yes "$HOST" 'cd ~/noesis && docker compose up -d --force-recreate --no-build' >/dev/null
+AFTER=$(started)
+if [ -z "$AFTER" ] || [ "$AFTER" = "$BEFORE" ]; then
+  echo "✗ the container did not restart: still the one started $BEFORE, with the previous environment" >&2
+  exit 1
+fi
+echo "  restarted: $AFTER"
