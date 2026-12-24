@@ -283,3 +283,21 @@ def test_a_reference_name_may_be_written_in_any_alphabet_with_case(line):
 def test_a_reference_name_still_begins_with_a_capital_letter(line):
     from noesis.form import _validate_reference
     assert "properly capitalised" in _validate_reference(line)
+
+
+def test_the_reference_examples_the_model_is_given_are_valid_and_gathered_on_import():
+    """The lines LIBRARY_TOOLS_PROMPT shows the model are what check accepts and import gathers."""
+    import re
+
+    from noesis.form import _validate_reference
+    from noesis.library import LIBRARY_TOOLS_PROMPT
+    from noesis.transcript import collect_citations
+
+    examples = re.findall(r"^\| (?!\*).+$", LIBRARY_TOOLS_PROMPT, re.MULTILINE)
+    assert len(examples) == 3
+    for line in examples:
+        assert _validate_reference(line[2:]) is None, line
+    reply = "An answer.\n\n## References\n\n" + "\n".join(examples) + "\n"
+    rest, _, references = collect_citations(reply)
+    assert rest.strip() == "An answer."
+    assert references == examples

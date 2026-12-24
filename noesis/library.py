@@ -1229,7 +1229,7 @@ def _read(library_path: Path, query: str, exclude: str | None, voiced: Callable[
                        + voiced(chat.name, chat.read_text(encoding="utf-8", errors="replace")))
     role = role_of(found.name)
     head = [f"{found.name}" + (f", the {role}" if role else "")
-            + (": third-party material, not the user's writing; cite it under '## References'"
+            + (": third-party material, not the user's writing; cite it under '## References' as '| Surname, First (year) *Title*'"
                if role == "source" else "") + "."]
     if companions:
         head.append("Its companions, each read by its name: "
@@ -1296,13 +1296,23 @@ LIBRARY_TOOLS_PROMPT = (
     "is read in its light; what the later text does not touch still stands. Read the later text "
     "before attributing a view from the earlier.\n"
     "Only include a Personal Library document in your reply if you have called read_file on it. "
-    "List any newly cited works under '## References' — additions only; do not repeat works already in the accumulated references. "
     "Do not insert a horizontal rule before these sections.\n\n"
     "List Personal Library documents under '## Related', one per line, formatted exactly as follows "
     "(the section implies the source; no date, author, or other annotation):\n\n"
     "| *Exact Title*\n"
     "| *Exact Title of Another Document*\n\n"
     "The title MUST be wrapped in a single pair of asterisks — do not omit them.\n\n"
+    "List every other work the reply cites (a book, paper, article, encyclopedia entry, or a "
+    "source of the library) under '## References', after '## Related', one per line, formatted "
+    "exactly as follows: the author surname first, then the year in parentheses, then the work's "
+    "title in a single pair of asterisks, and nothing else (no chapter, passage, journal, "
+    "translator or URL: a locator belongs in the reply's text):\n\n"
+    "| Aristotle (c. 350 BCE) *Metaphysics*\n"
+    "| Russell, Bertrand (1911) *Knowledge by Acquaintance and Knowledge by Description*\n"
+    "| Schegloff, Emanuel A., Gail Jefferson, Harvey Sacks (1977) *The Preference for Self-Correction in the Organization of Repair in Conversation*\n\n"
+    "Additions only: do not repeat works already in the accumulated references. Never leave "
+    "citations as bare lines at the end of the reply's text: only a line under the '## References' "
+    "heading reaches the library.\n\n"
     "These two sections are required whatever the user's preferences of style or format: a "
     "preference for prose, or against headings and lists, governs the reply's own text, not "
     "them. They are how the conversation's citations reach the library when it is imported."

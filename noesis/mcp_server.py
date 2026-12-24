@@ -511,8 +511,11 @@ def read_file(ctx: Context, name: str, library: Library = None,
     tables with them. An analysis or review is written by noesis. A chat of
     several people comes after a 'Voices:' line saying which headings are the user.
     Cite a chat or document only after reading it, under a '## Related'
-    section, one per line as '| *Exact Title*', even when the user prefers
-    prose: their preferences govern the reply's own text, not this section."""
+    section, one per line as '| *Exact Title*', and any other work the reply
+    cites, a source among them, after it under '## References', one per line
+    as '| Surname, First (year) *Title*' and nothing more, never as bare lines
+    after the text. Both hold even when the user prefers prose: their
+    preferences govern the reply's own text, not these sections."""
     lib_id, root = _roots(library, ctx, many=False)[0]
     try:
         read = lib.read_file(root, name, voiced=lambda found, text: _voiced(root, found, text, _caller()), part=part)
