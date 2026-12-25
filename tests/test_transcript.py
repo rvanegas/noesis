@@ -365,3 +365,10 @@ def test_update_related_appended_when_no_references():
     result = update_related_section(text, ["| *Title*"])
     assert "## Related" in result
     assert "| *Title*" in result
+
+
+def test_a_forthcoming_reference_sorts_after_its_authors_published_works():
+    existing = ["| Papineau, David (forthcoming) *Causation*"]
+    new = ["| Papineau, David (2021) *The Metaphysics of Sensory Experience*"]
+    result = insert_references(existing, new)
+    assert result[1].startswith("| Papineau, David (forthcoming)")

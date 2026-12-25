@@ -256,6 +256,7 @@ def test_check_file_object_replacement_char(tmp_path):
     "Bolzano, Bernard (1837, 2014) *Theory of Science*",
     "Kant, Immanuel (1781/1787) *Critique of Pure Reason*",
     "Plato (c. 375 BCE) *Republic*",
+    "Papineau, David (forthcoming) *Causation: Science, Statistics and Metaphysics*",
 ])
 def test_a_reference_year_may_be_two_with_a_comma(line):
     from noesis.form import _validate_reference

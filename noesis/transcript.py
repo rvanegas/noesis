@@ -272,6 +272,8 @@ def _ref_sort_key(ref: str) -> tuple[str, int]:
 
     year_match = re.search(r"\d+", parenthetical)
     year = int(year_match.group()) if year_match else 0
+    if parenthetical.startswith(" (forthcoming)"):
+        year = 10**6   # after the author's published works
     if re.search(r"BCE|BC", parenthetical, re.IGNORECASE):
         year = -year
 
