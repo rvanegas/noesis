@@ -44,3 +44,12 @@ line, `path — Title` as the generated files name a document: under
 *Superseded by* and *Supersedes* in `MANIFEST.md`, before the terms and
 summary it qualifies, and in `INDEX.md` on a line under the document's own,
 which stays like every other.
+
+**A superseded text counts as related** (2026-12-24): every text a later one
+supersedes is related to it, so the two sections overlapped. The index adds
+each `## Supersedes` title to the entry's related titles (`_with_superseded`,
+in `_finalize`, so cached entries get it too), once by slug if `## Related`
+already has it. The sections stay separate: Related is mostly the model's,
+told to list what it read in a strict form with no annotation, and
+Supersedes is the author's alone and says which way to read a conflict. A
+marker on Related lines was the rejected alternative.

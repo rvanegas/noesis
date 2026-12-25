@@ -142,3 +142,17 @@ def test_entries_indexed_before_supersession_are_back_filled_without_the_model(l
     state.write_text(json.dumps(data))
     build_index(library, summarize=lambda *_: pytest.fail("summarized again"))
     assert "SUPERSEDED IN PART" in read_file(library, "On Nagel").text
+
+
+def test_a_superseded_text_is_related_without_being_listed_twice(library):
+    from noesis.library import load_entries
+    vehicle = library / "2025" / "2025-06-01-the-vehicle.document.md"
+    vehicle.write_text(VEHICLE + SUPERSEDES)                               # Supersedes alone
+    _index(library)
+    entries = {e.rel_path: e for e in load_entries(library)}
+    assert entries["2025/2025-06-01-the-vehicle.document.md"].related == ("| *On Nagel*",)
+    # The letter has it under both, and it counts once.
+    assert entries[f"2026/{LATER}.document.md"].related == ("| *On Nagel*",)
+    assert entries["2025/2025-03-01-on-nagel.document.md"].inbound_count == 2
+    related = (library / "RELATED.md").read_text()
+    assert "-> 2025/2025-03-01-on-nagel.document.md — On Nagel" in related.split("\n2025/2025-06-01-the-vehicle")[1]

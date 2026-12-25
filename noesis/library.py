@@ -649,7 +649,21 @@ def _compute_backlinks(entries: list[DocEntry]) -> dict[str, int]:
     return counts
 
 
+def _with_superseded(e: DocEntry) -> DocEntry:
+    """An entry whose texts it supersedes are among its related: a superseded
+    text is always related, so `## Supersedes` need not repeat it under
+    `## Related`, and one under both is counted once (by slug)."""
+    from noesis.form import slugify
+    if not e.supersedes:
+        return e
+    related = e.related or ()
+    have = {slugify(line) for line in related}
+    added = tuple(f"| *{t}*" for t in e.supersedes if slugify(t) not in have)
+    return replace(e, related=related + added) if added else e
+
+
 def _finalize(library_path: Path, entries_by_path: dict[str, DocEntry], result: list[DocEntry]) -> list[str]:
+    result = [_with_superseded(e) for e in result]
     backlink_counts = _compute_backlinks(result)
     result = [replace(e, inbound_count=backlink_counts.get(e.rel_path, 0)) for e in result]
     entries_by_path = {e.rel_path: e for e in result}
